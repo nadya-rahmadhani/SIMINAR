@@ -3,9 +3,14 @@ import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../services/home_service.dart';
 import '../widgets/auth_widgets.dart';
+import 'package:provider/provider.dart';
+
+import '../providers/seminar_provider.dart';
 import 'activity_page.dart' show ActivityPage;
 import 'auth_page.dart';
+import 'explore_page.dart';
 import 'profile_page.dart';
+import 'seminar_detail_page.dart';
 
 /// Arahkan ke Beranda sesuai role (menghapus riwayat halaman sebelumnya).
 void goToHome(BuildContext context, String role) {
@@ -119,6 +124,39 @@ class _HomePageState extends State<_UserDashboard> {
         _reloadData();
       }
     });
+  }
+
+  // Navigasi ke halaman Jelajah Seminar (lib/pages/explore_page.dart)
+  void _openExplorePage({String? category, String? search}) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ExplorePage(
+          initialCategory: category,
+          initialSearch: search,
+        ),
+      ),
+    ).then((_) {
+      if (mounted) setState(() => _currentBottomIndex = 0);
+    });
+  }
+
+  // Navigasi ke detail seminar (lib/pages/seminar_detail_page.dart)
+  Future<void> _openSeminarDetail(String seminarId) async {
+    final provider = context.read<SeminarProvider>();
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final found = await provider.selectById(seminarId);
+    if (!mounted) return;
+    if (!found) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Seminar tidak ditemukan.')),
+      );
+      return;
+    }
+    navigator.push(
+      MaterialPageRoute(builder: (_) => const SeminarDetailPage()),
+    );
   }
 
   void _showPendingFeatureNotice(String featureName) {
@@ -285,7 +323,7 @@ class _HomePageState extends State<_UserDashboard> {
                   ElevatedButton(
                     onPressed: () {
                       Navigator.pop(ctx);
-                      _showPendingFeatureNotice('Detail & Pendaftaran Seminar');
+                      _openSeminarDetail(seminar.seminarId);
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF004AC6),
@@ -656,7 +694,7 @@ class _HomePageState extends State<_UserDashboard> {
                     if (widget.onNavigateTab != null) {
                       widget.onNavigateTab!(1);
                     } else {
-                      _showPendingFeatureNotice('Jelajah Seminar');
+                      _openExplorePage();
                     }
                   },
                   child: const Row(
@@ -906,7 +944,7 @@ class _HomePageState extends State<_UserDashboard> {
                 if (widget.onNavigateTab != null) {
                   widget.onNavigateTab!(1, initialCategory: _selectedCategory);
                 } else {
-                  _showPendingFeatureNotice('Jelajah Seminar');
+                  _openExplorePage(category: _selectedCategory);
                 }
               },
               child: const Text(
@@ -1389,7 +1427,7 @@ class _HomePageState extends State<_UserDashboard> {
                       return;
                     }
                     if (index == 1) {
-                      _showPendingFeatureNotice('Jelajah Seminar');
+                      _openExplorePage();
                     } else if (index == 3) {
                       _showPendingFeatureNotice('Kelola Seminar');
                     } else if (index == 4) {
