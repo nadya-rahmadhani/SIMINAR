@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'pages/auth_page.dart';
 import 'pages/home_page.dart';
+import 'providers/seminar_provider.dart';
 import 'services/auth_service.dart';
 import 'theme.dart';
 
@@ -13,7 +15,12 @@ Future<void> main() async {
     publishableKey: 'sb_publishable_U1AZbs-ZmpS1bCu4qAhdCQ_o68Qgr3h',
   );
 
-  runApp(const MainApp());
+  runApp(
+    ChangeNotifierProvider(
+      create: (_) => SeminarProvider(),
+      child: const MainApp(),
+    ),
+  );
 }
 
 class MainApp extends StatelessWidget {
