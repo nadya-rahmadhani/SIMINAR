@@ -1523,6 +1523,7 @@ class _HomeShellState extends State<_HomeShell> {
     }
     if (_index == 4) return ProfilePage(isAdmin: widget.isAdmin, onMenu: _openMenu);
     if (!widget.isAdmin && _index == 2) return const ActivityPage();
+    if (!widget.isAdmin && _index == 1) return const ExplorePage(); 
     final title = _index == 0 ? (widget.isAdmin ? 'Dashboard Admin' : 'Beranda User') : _labels[_index];
     return Scaffold(
       appBar: AppBar(title: Text(title), leading: IconButton(

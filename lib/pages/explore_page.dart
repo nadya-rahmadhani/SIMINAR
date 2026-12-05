@@ -7,8 +7,6 @@ import '../widgets/seminar_widgets.dart';
 import 'seminar_detail_page.dart';
 import '../widgets/seminar_layout.dart';
 
-/// Halaman "Jelajahi": cari dan saring seminar.
-/// [initialCategory] / [initialSearch] dipakai saat dibuka dari beranda.
 class ExplorePage extends StatefulWidget {
   final String? initialCategory;
   final String? initialSearch;
@@ -73,119 +71,122 @@ class _ExplorePageState extends State<ExplorePage> {
       body: RefreshIndicator(
         onRefresh: () => p.load(force: true),
         child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: pagePadding(context),
-        children: [
-          SearchBar(
-            controller: _searchController,
-            hintText: 'Cari judul, topik, atau pembicara',
-            leading: const Icon(Icons.search_rounded),
-            padding: const WidgetStatePropertyAll(
-              EdgeInsets.symmetric(horizontal: 16),
-            ),
-            trailing: [
-              if (_searchController.text.isNotEmpty)
-                IconButton(
-                  tooltip: 'Hapus pencarian',
-                  icon: const Icon(Icons.close_rounded),
-                  onPressed: () {
-                    _searchController.clear();
-                    p.setQuery('');
-                  },
-                ),
-            ],
-            onChanged: p.setQuery,
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 40,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: p.allCategories.length + 1,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (_, i) {
-                final value = i == 0 ? null : p.allCategories[i - 1];
-                final selected = p.category == value;
-                return ChoiceChip(
-                  label: Text(value ?? 'Semua'),
-                  selected: selected,
-                  selectedColor: cs.primary,
-                  showCheckmark: false,
-                  labelStyle: theme.textTheme.labelLarge?.copyWith(
-                    color: selected ? cs.onPrimary : cs.onSurface,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  onSelected: (_) => p.setCategory(value),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${results.length} seminar ditemukan',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: pagePadding(context),
+          children: [
+            SearchBar(
+              controller: _searchController,
+              hintText: 'Cari judul, topik, atau pembicara',
+              leading: const Icon(Icons.search_rounded),
+              padding: const WidgetStatePropertyAll(
+                EdgeInsets.symmetric(horizontal: 16),
               ),
-              TextButton.icon(
-                onPressed: _openFilterSheet,
-                icon: Badge(
-                  isLabelVisible: p.activeFilterCount > 0,
-                  label: Text('${p.activeFilterCount}'),
-                  child: const Icon(Icons.tune_rounded, size: 20),
-                ),
-                label: const Text('Filter'),
+              trailing: [
+                if (_searchController.text.isNotEmpty)
+                  IconButton(
+                    tooltip: 'Hapus pencarian',
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () {
+                      _searchController.clear();
+                      p.setQuery('');
+                    },
+                  ),
+              ],
+              onChanged: p.setQuery,
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 40,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: p.allCategories.length + 1,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (_, i) {
+                  final value = i == 0 ? null : p.allCategories[i - 1];
+                  final selected = p.category == value;
+                  return ChoiceChip(
+                    label: Text(value ?? 'Semua'),
+                    selected: selected,
+                    selectedColor: cs.primary,
+                    showCheckmark: false,
+                    labelStyle: theme.textTheme.labelLarge?.copyWith(
+                      color: selected ? cs.onPrimary : cs.onSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    onSelected: (_) => p.setCategory(value),
+                  );
+                },
               ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          if (p.isSample)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Row(
-                children: [
-                  Icon(Icons.info_outline_rounded,
-                      size: 16, color: cs.onSurfaceVariant),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      'Menampilkan data contoh (seminar dari server belum tersedia).',
-                      style: theme.textTheme.bodySmall
-                          ?.copyWith(color: cs.onSurfaceVariant),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${results.length} seminar ditemukan',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                ],
-              ),
+                ),
+                TextButton.icon(
+                  onPressed: _openFilterSheet,
+                  icon: Badge(
+                    isLabelVisible: p.activeFilterCount > 0,
+                    label: Text('${p.activeFilterCount}'),
+                    child: const Icon(Icons.tune_rounded, size: 20),
+                  ),
+                  label: const Text('Filter'),
+                ),
+              ],
             ),
-          if (p.loading && results.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 48),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          else if (results.isEmpty)
-            const _EmptyState()
-          else
-            for (final s in results)
+            const SizedBox(height: 4),
+            if (p.loadError != null && p.hasLoaded)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: SeminarCard(
-                  seminar: s,
-                  onTap: () {
-                    context.read<SeminarProvider>().select(s);
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) => const SeminarDetailPage(),
+                child: Row(
+                  children: [
+                    Icon(Icons.cloud_off_rounded, size: 16, color: cs.error),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Gagal memperbarui data. Menampilkan data terakhir.',
+                        style: theme.textTheme.bodySmall?.copyWith(color: cs.error),
                       ),
-                    );
-                  },
+                    ),
+                  ],
                 ),
               ),
-        ],
+            if (!p.hasLoaded && p.loadError != null)
+              _ErrorState(
+                message: p.loadError!,
+                onRetry: () => p.load(force: true),
+              )
+            else if (!p.hasLoaded || (p.loading && results.isEmpty))
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 48),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (results.isEmpty)
+              _EmptyState(noSeminarAtAll: !p.hasAnySeminar)
+            else
+              for (final s in results)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: SeminarCard(
+                    seminar: s,
+                    onTap: () {
+                      context.read<SeminarProvider>().select(s);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => const SeminarDetailPage(),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+          ],
         ),
       ),
     );
@@ -193,7 +194,8 @@ class _ExplorePageState extends State<ExplorePage> {
 }
 
 class _EmptyState extends StatelessWidget {
-  const _EmptyState();
+  final bool noSeminarAtAll;
+  const _EmptyState({required this.noSeminarAtAll});
 
   @override
   Widget build(BuildContext context) {
@@ -203,16 +205,60 @@ class _EmptyState extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 48),
       child: Column(
         children: [
-          Icon(Icons.search_off_rounded, size: 48, color: cs.outline),
+          Icon(
+            noSeminarAtAll ? Icons.event_busy_rounded : Icons.search_off_rounded,
+            size: 48,
+            color: cs.outline,
+          ),
           const SizedBox(height: 12),
           Text(
-            'Seminar tidak ditemukan',
+            noSeminarAtAll ? 'Belum ada seminar aktif' : 'Seminar tidak ditemukan',
             style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 4),
           Text(
-            'Coba kata kunci atau filter yang berbeda.',
+            noSeminarAtAll
+                ? 'Seminar yang dipublikasikan penyelenggara akan muncul di sini.'
+                : 'Coba kata kunci atau filter yang berbeda.',
+            textAlign: TextAlign.center,
             style: text.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ErrorState extends StatelessWidget {
+  final String message;
+  final VoidCallback onRetry;
+  const _ErrorState({required this.message, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 48),
+      child: Column(
+        children: [
+          Icon(Icons.cloud_off_rounded, size: 48, color: cs.outline),
+          const SizedBox(height: 12),
+          Text(
+            'Tidak dapat memuat seminar',
+            style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: text.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+          ),
+          const SizedBox(height: 16),
+          FilledButton.tonalIcon(
+            onPressed: onRetry,
+            icon: const Icon(Icons.refresh_rounded),
+            label: const Text('Coba lagi'),
           ),
         ],
       ),
@@ -263,7 +309,6 @@ class _FilterSheet extends StatelessWidget {
 
     return SafeArea(
       child: SingleChildScrollView(
-        // Lebar lembar sudah dibatasi Material 3 (maks. 640dp), jadi cukup padding tetap.
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -338,8 +383,7 @@ class _FilterSheet extends StatelessWidget {
               children: [
                 Expanded(
                   child: OutlinedButton(
-                    onPressed:
-                        p.hasAdvancedFilter ? p.resetAdvancedFilter : null,
+                    onPressed: p.hasAdvancedFilter ? p.resetAdvancedFilter : null,
                     child: const Text('Reset'),
                   ),
                 ),
