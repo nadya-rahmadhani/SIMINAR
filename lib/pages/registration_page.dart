@@ -1,16 +1,30 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../providers/seminar_provider.dart';
+import '../services/registration_service.dart';
 import '../utils/format.dart';
 import '../widgets/seminar_widgets.dart';
 import 'payment_page.dart';
 import 'payment_status_page.dart';
 import '../widgets/seminar_layout.dart';
 
-class RegistrationPage extends StatelessWidget {
+class RegistrationPage extends StatefulWidget {
   const RegistrationPage({super.key});
+
+  @override
+  State<RegistrationPage> createState() => _RegistrationPageState();
+}
+
+class _RegistrationPageState extends State<RegistrationPage> {
+  late final Future<ParticipantInfo> _participant;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _participant = context.read<SeminarProvider>().fetchParticipant();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -27,12 +41,9 @@ class RegistrationPage extends StatelessWidget {
     final cs = theme.colorScheme;
     final text = theme.textTheme;
 
-    // Data peserta diambil dari akun yang sedang login (Supabase Auth).
-    final user = Supabase.instance.client.auth.currentUser;
-    final meta = user?.userMetadata ?? const <String, dynamic>{};
-    final name = (meta['full_name'] as String?) ?? '-';
-    final email = user?.email ?? '-';
-    final phone = (meta['phone_number'] as String?) ?? '-';
+    final closedReason = seminar.registrationClosed
+        ? 'Pendaftaran seminar ini sudah ditutup.'
+        : (seminar.isFull ? 'Kuota peserta sudah penuh.' : null);
 
     return Scaffold(
       appBar: AppBar(
@@ -61,22 +72,39 @@ class RegistrationPage extends StatelessWidget {
                     trailing: StatusChip('Terisi otomatis', tone: StatusTone.success),
                   ),
                   const SizedBox(height: 16),
-                  _ReadOnlyField(
-                    label: 'Nama lengkap',
-                    value: name,
-                    icon: Icons.person_outline_rounded,
-                  ),
-                  const SizedBox(height: 12),
-                  _ReadOnlyField(
-                    label: 'Email',
-                    value: email,
-                    icon: Icons.mail_outline_rounded,
-                  ),
-                  const SizedBox(height: 12),
-                  _ReadOnlyField(
-                    label: 'Nomor telepon',
-                    value: phone,
-                    icon: Icons.phone_outlined,
+                  FutureBuilder<ParticipantInfo>(
+                    future: _participant,
+                    builder: (context, snap) {
+                      if (snap.connectionState != ConnectionState.done) {
+                        return const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 24),
+                          child: Center(child: CircularProgressIndicator()),
+                        );
+                      }
+                      final info = snap.data ??
+                          const ParticipantInfo(name: '-', email: '-', phone: '-');
+                      return Column(
+                        children: [
+                          _ReadOnlyField(
+                            label: 'Nama lengkap',
+                            value: info.name,
+                            icon: Icons.person_outline_rounded,
+                          ),
+                          const SizedBox(height: 12),
+                          _ReadOnlyField(
+                            label: 'Email',
+                            value: info.email,
+                            icon: Icons.mail_outline_rounded,
+                          ),
+                          const SizedBox(height: 12),
+                          _ReadOnlyField(
+                            label: 'Nomor telepon',
+                            value: info.phone,
+                            icon: Icons.phone_outlined,
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ],
               ),
@@ -127,9 +155,17 @@ class RegistrationPage extends StatelessWidget {
               style: text.bodyMedium,
             ),
           ),
+          if (closedReason != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                closedReason,
+                style: text.bodyMedium?.copyWith(color: cs.error),
+              ),
+            ),
           const SizedBox(height: 8),
           FilledButton(
-            onPressed: p.agreed && !p.submitting
+            onPressed: p.agreed && !p.submitting && closedReason == null
                 ? () => _confirm(context)
                 : null,
             child: p.submitting
@@ -162,13 +198,21 @@ class RegistrationPage extends StatelessWidget {
   Future<void> _confirm(BuildContext context) async {
     final p = context.read<SeminarProvider>();
     final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
     if (p.selected?.isFree ?? false) {
-      await p.submitFreeRegistration();
+      final ok = await p.submitFreeRegistration();
       if (!context.mounted) return;
+      if (!ok) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(p.submitError ?? 'Pendaftaran gagal.')),
+        );
+        return;
+      }
       navigator.pushReplacement(
         MaterialPageRoute<void>(builder: (_) => const PaymentStatusPage()),
       );
     } else {
+
       navigator.push(
         MaterialPageRoute<void>(builder: (_) => const PaymentPage()),
       );

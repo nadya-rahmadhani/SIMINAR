@@ -1,9 +1,10 @@
-import 'dart:math';
+import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show DateTimeRange;
 
 import '../models/seminar.dart';
+import '../services/registration_service.dart';
 import '../services/seminar_service.dart';
 
 enum FormatFilter {
@@ -43,51 +44,47 @@ enum SortOption {
   const SortOption(this.label);
 }
 
-/// State aplikasi untuk alur: Jelajahi -> Detail -> Pendaftaran -> Pembayaran.
 class SeminarProvider extends ChangeNotifier {
   final SeminarService _service;
+  final RegistrationService _registrations;
 
-  SeminarProvider({SeminarService? service})
-      : _service = service ?? SeminarService();
+  SeminarProvider({
+    SeminarService? service,
+    RegistrationService? registrations,
+  })  : _service = service ?? SeminarService(),
+        _registrations = registrations ?? RegistrationService();
 
-  // ------------------------------------------------------------ Data
   List<Seminar> _all = const [];
   bool _loading = false;
   bool _loaded = false;
-  bool _isSample = false;
+  String? _loadError;
 
   bool get loading => _loading;
 
-  /// true jika data dari server gagal dimuat dan yang tampil adalah data contoh.
-  bool get isSample => _isSample;
+  bool get hasLoaded => _loaded;
 
-  /// Muat seminar dari Supabase. Jika gagal atau kosong, pakai data contoh
-  /// (pola yang sama dengan HomeService).
+  String? get loadError => _loadError;
+
+  bool get hasAnySeminar => _all.isNotEmpty;
+
   Future<void> load({bool force = false}) async {
     if (_loading || (_loaded && !force)) return;
     _loading = true;
+    _loadError = null;
     notifyListeners();
     try {
-      final data = await _service.fetchActive();
-      if (data.isEmpty) {
-        _all = sampleSeminars;
-        _isSample = true;
-      } else {
-        _all = data;
-        _isSample = false;
-      }
-    } catch (_) {
-      _all = sampleSeminars;
-      _isSample = true;
+      _all = await _service.fetchActive();
+      _loaded = true;
+    } catch (e) {
+      debugPrint('Gagal memuat seminar: $e');
+      _loadError = 'Seminar gagal dimuat. Periksa koneksi internet lalu '
+          'coba lagi.';
+    } finally {
+      _loading = false;
+      notifyListeners();
     }
-    _loaded = true;
-    _loading = false;
-    notifyListeners();
   }
 
-  // ------------------------------------------------------------- Jelajahi
-  // Chip di atas daftar = KATEGORI (pilih satu, null = Semua).
-  // Tombol Filter = penyaringan lebih dalam: format, tanggal, harga, urutan.
   String _query = '';
   String? _category;
   FormatFilter _format = FormatFilter.semua;
@@ -104,8 +101,8 @@ class SeminarProvider extends ChangeNotifier {
   PriceFilter get price => _price;
   SortOption get sort => _sort;
 
-  /// Jumlah filter lanjutan yang aktif (untuk badge tombol Filter).
   int get activeFilterCount =>
+      (_category != null ? 1 : 0) +
       (_format != FormatFilter.semua ? 1 : 0) +
       (_dateFilter != DateFilter.semua ? 1 : 0) +
       (_price != PriceFilter.semua ? 1 : 0) +
@@ -113,11 +110,16 @@ class SeminarProvider extends ChangeNotifier {
 
   bool get hasAdvancedFilter => activeFilterCount > 0;
 
-  /// Kategori untuk chip, diambil dari data (selalu memuat kategori terpilih).
+  static const featuredCategories = [
+    'Teknologi', 'Bisnis', 'Pendidikan', 'Kesehatan', 'Karier',
+  ];
+
   List<String> get allCategories {
-    final set = _all.map((s) => s.category).where((c) => c.isNotEmpty).toSet();
-    if (_category != null) set.add(_category!);
-    return set.toList()..sort();
+    final featured = featuredCategories.toList();
+    if (_category != null && !featured.contains(_category)) {
+      featured.add(_category!);
+    }
+    return featured;
   }
 
   void setQuery(String value) {
@@ -158,6 +160,7 @@ class SeminarProvider extends ChangeNotifier {
   }
 
   void resetAdvancedFilter() {
+    _category = null;
     _format = FormatFilter.semua;
     _dateFilter = DateFilter.semua;
     _dateRange = null;
@@ -166,7 +169,6 @@ class SeminarProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Dipakai saat Jelajahi dibuka dari beranda (kategori / pencarian awal).
   void applyInitial({String? category, String? search}) {
     resetAdvancedFilter();
     _category = (category != null && category.isNotEmpty) ? category : null;
@@ -182,7 +184,7 @@ class SeminarProvider extends ChangeNotifier {
       case DateFilter.semua:
         return true;
       case DateFilter.mingguIni:
-        // Senin–Minggu pada pekan berjalan.
+
         final start = today.subtract(Duration(days: today.weekday - 1));
         final end = start.add(const Duration(days: 7));
         return !d.isBefore(start) && d.isBefore(end);
@@ -245,18 +247,23 @@ class SeminarProvider extends ChangeNotifier {
     return list;
   }
 
-  // ---------------------------------------------------- Seminar terpilih
   Seminar? _selected;
+  MyRegistration? _myRegistration;
+  bool _checkingRegistration = false;
+
   Seminar? get selected => _selected;
+
+  MyRegistration? get myRegistration => _myRegistration;
+  bool get checkingRegistration => _checkingRegistration;
 
   void select(Seminar seminar) {
     _selected = seminar;
+    _myRegistration = null;
     _resetRegistration();
     notifyListeners();
+    unawaited(refreshSelected());
   }
 
-  /// Pilih seminar berdasarkan id (dipakai dari beranda). Mengembalikan
-  /// false jika seminar tidak ditemukan.
   Future<bool> selectById(String id) async {
     Seminar? found;
     for (final s in _all) {
@@ -265,13 +272,9 @@ class SeminarProvider extends ChangeNotifier {
     if (found == null) {
       try {
         found = await _service.fetchById(id);
-      } catch (_) {
+      } catch (e) {
+        debugPrint('Gagal memuat seminar $id: $e');
         found = null;
-      }
-    }
-    if (found == null) {
-      for (final s in sampleSeminars) {
-        if (s.id == id) found = s;
       }
     }
     if (found == null) return false;
@@ -279,15 +282,46 @@ class SeminarProvider extends ChangeNotifier {
     return true;
   }
 
-  void _resetRegistration() {
-    _agreed = false;
-    _proofName = null;
-    _proofSize = null;
-    _registrationId = null;
-    _submitting = false;
+  Future<void> refreshSelected() async {
+    final current = _selected;
+    final seminarId = current?.dbId;
+    if (current == null || seminarId == null) return;
+
+    _checkingRegistration = true;
+    notifyListeners();
+
+    Seminar? fresh;
+    MyRegistration? mine;
+    try {
+      fresh = await _service.fetchById(current.id);
+    } catch (e) {
+      debugPrint('Gagal memperbarui detail seminar: $e');
+    }
+    try {
+      mine = await _registrations.findMine(seminarId);
+    } catch (e) {
+
+      debugPrint('Gagal memeriksa pendaftaran: $e');
+    }
+
+    if (_selected?.id != current.id) return;
+    if (fresh != null) {
+      _selected = fresh;
+      _all = [for (final s in _all) s.id == fresh.id ? fresh : s];
+    }
+    _myRegistration = mine;
+    _checkingRegistration = false;
+    notifyListeners();
   }
 
-  // ------------------------------------------------------- Pendaftaran
+  void _resetRegistration() {
+    _agreed = false;
+    _proof = null;
+    _registrationId = null;
+    _submitting = false;
+    _submitError = null;
+  }
+
   bool _agreed = false;
   bool get agreed => _agreed;
 
@@ -296,53 +330,98 @@ class SeminarProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Biaya layanan (sementara Rp0, sesuai desain).
   int get serviceFee => 0;
   int get total => (_selected?.price ?? 0) + serviceFee;
 
-  // -------------------------------------------------------- Pembayaran
-  String? _proofName;
-  int? _proofSize;
+  Future<ParticipantInfo> fetchParticipant() =>
+      _registrations.fetchParticipant();
+
+  ProofFile? _proof;
   bool _submitting = false;
-  String? _registrationId;
+  int? _registrationId;
+  String? _submitError;
 
-  String? get proofName => _proofName;
-  int? get proofSize => _proofSize;
+  ProofFile? get proof => _proof;
+  String? get proofName => _proof?.name;
+  int? get proofSize => _proof?.size;
   bool get submitting => _submitting;
-  String? get registrationId => _registrationId;
+  int? get registrationId => _registrationId;
 
-  void setProof(String name, int size) {
-    _proofName = name;
-    _proofSize = size;
+  String? get submitError => _submitError;
+
+  String get registrationCode => _registrationId == null
+      ? '-'
+      : 'REG-${_registrationId.toString().padLeft(6, '0')}';
+
+  void setProof(ProofFile file) {
+    _proof = file;
     notifyListeners();
   }
 
   void clearProof() {
-    _proofName = null;
-    _proofSize = null;
+    _proof = null;
     notifyListeners();
   }
 
-  /// Kirim bukti pembayaran.
-  /// TODO: unggah file ke Supabase Storage dan simpan data pendaftaran
-  /// ke tabel `registrations` (payment_status = 'menunggu_verifikasi')
-  /// setelah nama kolom dan bucket-nya dipastikan.
-  Future<void> submitPayment() async {
+  Future<bool> submitFreeRegistration() {
+    final seminar = _selected;
+    if (seminar == null) return Future.value(false);
+    return _runSubmit(() => _registrations.registerFree(seminar));
+  }
+
+  Future<bool> submitPayment() {
+    final seminar = _selected;
+    final proof = _proof;
+    if (seminar == null || proof == null) return Future.value(false);
+    return _runSubmit(
+      () => _registrations.submitPaid(
+        seminar,
+        proof,
+        existing: _myRegistration,
+      ),
+    );
+  }
+
+  Future<bool> _runSubmit(Future<int> Function() action) async {
+    if (_submitting) return false;
     _submitting = true;
+    _submitError = null;
     notifyListeners();
-    await Future<void>.delayed(const Duration(milliseconds: 900));
-    _registrationId = _newRegistrationId();
-    _submitting = false;
-    notifyListeners();
+    try {
+      _registrationId = await action();
+      _refreshAfterSubmit();
+      return true;
+    } catch (e) {
+      debugPrint('Pendaftaran gagal: $e');
+      _submitError = RegistrationService.friendlyError(e);
+      return false;
+    } finally {
+      _submitting = false;
+      notifyListeners();
+    }
   }
 
-  /// Pendaftaran seminar gratis (tanpa pembayaran).
-  Future<void> submitFreeRegistration() => submitPayment();
+  void _refreshAfterSubmit() {
+    unawaited(refreshSelected());
+    unawaited(load(force: true));
+  }
 
-  String _newRegistrationId() {
-    final now = DateTime.now();
-    String two(int v) => v.toString().padLeft(2, '0');
-    final code = Random().nextInt(9000) + 1000;
-    return 'REG-${two(now.year % 100)}${two(now.month)}${two(now.day)}-$code';
+  Future<String?> reportSelected({
+    required String reason,
+    String description = '',
+  }) async {
+    final seminar = _selected;
+    if (seminar == null) return 'Seminar tidak ditemukan.';
+    try {
+      await _registrations.report(
+        seminar,
+        reason: reason,
+        description: description,
+      );
+      return null;
+    } catch (e) {
+      debugPrint('Laporan gagal: $e');
+      return RegistrationService.friendlyError(e);
+    }
   }
 }
