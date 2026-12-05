@@ -1,5 +1,7 @@
 
 import 'package:flutter/material.dart';
+import 'material_pages.dart';
+import 'review_page.dart';
 
 const Color primaryBlue = Color(0xFF2457E6);
 const Color darkNavy = Color(0xFF142B4D);
@@ -349,8 +351,8 @@ class SeminarCard extends StatelessWidget {
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (_) => const PlaceholderFeaturePage(
-                                  title: 'Materi Seminar',
+                                builder: (_) => MaterialPages(
+                                  seminarTitle: 'Materi Seminar',
                                 ),
                               ),
                             );
@@ -396,8 +398,8 @@ class SeminarCard extends StatelessWidget {
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (_) => const PlaceholderFeaturePage(
-                                  title: 'Beri Ulasan',
+                                builder: (_) => const ReviewPage(
+                                  seminarTitle: 'Beri Ulasan',
                                 ),
                               ),
                             );

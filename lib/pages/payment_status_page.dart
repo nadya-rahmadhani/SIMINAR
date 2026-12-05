@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/seminar_provider.dart';
-import 'activity_page.dart' show ActivityPage;
+import 'aktivitas saya/activity_page.dart' show ActivityPage;
 import '../widgets/seminar_colors.dart';
 import '../utils/format.dart';
 import '../widgets/seminar_widgets.dart';

@@ -6,7 +6,7 @@ import '../widgets/auth_widgets.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/seminar_provider.dart';
-import 'activity_page.dart' show ActivityPage;
+import 'aktivitas saya/activity_page.dart' show ActivityPage;
 import 'auth_page.dart';
 import 'explore_page.dart';
 import 'profile_page.dart';
