@@ -1,5 +1,7 @@
 
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
 import 'material_pages.dart';
 import 'review_page.dart';
 
@@ -16,28 +18,194 @@ class ActivityPage extends StatefulWidget {
 }
 
 class _ActivityPageState extends State<ActivityPage> {
-  String selectedFilter = 'Semua';
+  final supabase = Supabase.instance.client;
 
-  final List<Seminar> seminars = [
-    Seminar(
-      title: 'Future of AI & Human Creativity',
-      date: '24 Mei 2025 • 09.00 WIB',
-      location: 'Jakarta Convention Center',
-      imageUrl:
-          'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=900&q=80',
-      status: 'Pembayaran Terverifikasi',
-      category: 'Mendatang',
-    ),
-    Seminar(
-      title: 'Designing Products People Love',
-      date: '12 April 2025',
-      location: 'Jakarta',
-      imageUrl:
-          'https://images.unsplash.com/photo-1501386761578-eac5c94b800a?auto=format&fit=crop&w=900&q=80',
-      status: 'Selesai • Hadir',
-      category: 'Selesai',
-    ),
-  ];
+  String selectedFilter = 'Semua';
+  bool isLoading = true;
+  String? errorMessage;
+
+  List<Seminar> seminars = [];
+
+  @override
+  void initState() {
+    super.initState();
+    fetchActivities();
+  }
+
+  
+Future<void> fetchActivities() async {
+  if (mounted) {
+    setState(() {
+      isLoading = true;
+      errorMessage = null;
+    });
+  }
+
+  try {
+    final user = supabase.auth.currentUser;
+
+    if (user == null) {
+      throw Exception('Silakan login terlebih dahulu.');
+    }
+
+    // 1. Mengambil data pendaftaran dan seminar
+    final response = await supabase
+        .from('registrations')
+        .select('''
+          registration_id,
+          registration_status,
+          payment_status,
+          attendance_status,
+          registration_date,
+          seminars!inner(
+            seminar_id,
+            title,
+            location,
+            event_type,
+            start_datetime,
+            end_datetime
+          )
+        ''')
+        .eq('user_id', user.id)
+        .order('registration_date', ascending: false);
+
+    // 2. Mengumpulkan ID pendaftaran yang aktif
+    final activeItems = response.where(
+      (item) => item['registration_status'] != 'cancelled',
+    ).toList();
+
+    final registrationIds = activeItems
+        .map((item) => item['registration_id'] as int)
+        .toList();
+
+    // 3. Mengambil ulasan secara terpisah
+    final Map<int, Map<String, dynamic>> reviewMap = {};
+
+    if (registrationIds.isNotEmpty) {
+      final reviewResponse = await supabase
+          .from('reviews')
+          .select('''
+            review_id,
+            registration_id,
+            rating,
+            review_text,
+            review_date
+          ''')
+          .inFilter('registration_id', registrationIds);
+
+      for (final review in reviewResponse) {
+        final registrationId = review['registration_id'] as int;
+
+        reviewMap[registrationId] = review;
+      }
+    }
+
+    // 4. Membentuk data aktivitas
+    final List<Seminar> loadedSeminars = [];
+
+    for (final item in activeItems) {
+      final seminarData =
+          item['seminars'] as Map<String, dynamic>;
+
+      final registrationId =
+          item['registration_id'] as int;
+
+      final startDate = DateTime.parse(
+        seminarData['start_datetime'].toString(),
+      ).toLocal();
+
+      final endDate = DateTime.parse(
+        seminarData['end_datetime'].toString(),
+      ).toLocal();
+
+      final category = endDate.isBefore(DateTime.now())
+          ? 'Selesai'
+          : 'Mendatang';
+
+      // Status pembayaran
+      final paymentStatus = item['payment_status'];
+
+      String status;
+
+      switch (paymentStatus) {
+        case 'paid':
+          status = 'Pembayaran Terverifikasi';
+          break;
+        case 'pending':
+          status = 'Menunggu Verifikasi';
+          break;
+        case 'unpaid':
+          status = 'Menunggu Pembayaran';
+          break;
+        case 'failed':
+          status = 'Pembayaran Gagal';
+          break;
+        case 'refunded':
+          status = 'Dana Dikembalikan';
+          break;
+        default:
+          status = 'Status Tidak Diketahui';
+      }
+
+      // Mengambil ulasan berdasarkan registration_id
+      final reviewData = reviewMap[registrationId];
+
+      loadedSeminars.add(
+        Seminar(
+          registrationId: registrationId,
+          seminarId: seminarData['seminar_id'] as int,
+          title: seminarData['title'] ?? 'Tanpa Judul',
+          date: formatDate(startDate),
+          location:
+              seminarData['location'] ?? 'Lokasi belum tersedia',
+          status: status,
+          category: category,
+          attendanceStatus:
+              item['attendance_status'] ?? 'not_checked',
+          hasReview: reviewData != null,
+          reviewRating: reviewData?['rating'] as int?,
+          reviewText: reviewData?['review_text'] as String?,
+          reviewDate: reviewData?['review_date']?.toString(),
+        ),
+      );
+    }
+
+    if (!mounted) return;
+
+    setState(() {
+      seminars = loadedSeminars;
+      isLoading = false;
+    });
+
+    debugPrint('JUMLAH AKTIVITAS: ${loadedSeminars.length}');
+    debugPrint('JUMLAH ULASAN: ${reviewMap.length}');
+  } catch (error, stackTrace) {
+    debugPrint('ERROR FETCH ACTIVITIES: $error');
+    debugPrint('STACK TRACE: $stackTrace');
+
+    if (!mounted) return;
+
+    setState(() {
+      errorMessage = error.toString();
+      isLoading = false;
+    });
+  }
+}
+
+
+  String formatDate(DateTime date) {
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+    ];
+
+    final day = date.day.toString().padLeft(2, '0');
+    final month = months[date.month - 1];
+    final hour = date.hour.toString().padLeft(2, '0');
+    final minute = date.minute.toString().padLeft(2, '0');
+
+    return '$day $month ${date.year} • $hour.$minute WIB';
+  }
 
   List<Seminar> get filteredSeminars {
     if (selectedFilter == 'Semua') {
@@ -53,7 +221,6 @@ class _ActivityPageState extends State<ActivityPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: backgroundColor,
-
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
@@ -86,31 +253,12 @@ class _ActivityPageState extends State<ActivityPage> {
           ),
         ],
       ),
-
       body: SafeArea(
         child: Column(
           children: [
             _buildFilter(),
-
             Expanded(
-              child: filteredSeminars.isEmpty
-                  ? const Center(
-                      child: Text('Tidak ada aktivitas seminar'),
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(
-                        16,
-                        16,
-                        16,
-                        24,
-                      ),
-                      itemCount: filteredSeminars.length,
-                      itemBuilder: (context, index) {
-                        return SeminarCard(
-                          seminar: filteredSeminars[index],
-                        );
-                      },
-                    ),
+              child: _buildContent(),
             ),
           ],
         ),
@@ -118,8 +266,83 @@ class _ActivityPageState extends State<ActivityPage> {
     );
   }
 
+  Widget _buildContent() {
+    if (isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(
+          color: primaryBlue,
+        ),
+      );
+    }
+
+    if (errorMessage != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.error_outline,
+                color: Colors.red,
+                size: 40,
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Gagal memuat aktivitas seminar',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: darkNavy,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                errorMessage!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Colors.blueGrey,
+                ),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: fetchActivities,
+                child: const Text('Coba Lagi'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (filteredSeminars.isEmpty) {
+      return const Center(
+        child: Text('Tidak ada aktivitas seminar'),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: fetchActivities,
+      color: primaryBlue,
+      child: ListView.builder(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        itemCount: filteredSeminars.length,
+        itemBuilder: (context, index) {
+          return SeminarCard(
+            seminar: filteredSeminars[index],
+            onReviewChanged: fetchActivities,
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildFilter() {
-    final filters = ['Semua', 'Mendatang', 'Selesai'];
+    final filters = [
+      'Semua',
+      'Mendatang',
+      'Selesai',
+    ];
 
     return Container(
       color: Colors.white,
@@ -145,7 +368,9 @@ class _ActivityPageState extends State<ActivityPage> {
                   duration: const Duration(milliseconds: 200),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   decoration: BoxDecoration(
-                    color: isSelected ? Colors.white : Colors.transparent,
+                    color: isSelected
+                        ? Colors.white
+                        : Colors.transparent,
                     borderRadius: BorderRadius.circular(12),
                     boxShadow: isSelected
                         ? [
@@ -180,31 +405,143 @@ class _ActivityPageState extends State<ActivityPage> {
   }
 }
 
+// Model data seminar
 class Seminar {
+  final int registrationId;
+  final int seminarId;
   final String title;
   final String date;
   final String location;
-  final String imageUrl;
   final String status;
   final String category;
+  final String attendanceStatus;
+
+  final bool hasReview;
+  final int? reviewRating;
+  final String? reviewText;
+  final String? reviewDate;
 
   Seminar({
+    required this.registrationId,
+    required this.seminarId,
     required this.title,
     required this.date,
     required this.location,
-    required this.imageUrl,
     required this.status,
     required this.category,
+    required this.attendanceStatus,
+    required this.hasReview,
+    this.reviewRating,
+    this.reviewText,
+    this.reviewDate,
   });
 }
 
+// Kartu aktivitas seminar
 class SeminarCard extends StatelessWidget {
   final Seminar seminar;
+  final Future<void> Function() onReviewChanged;
 
   const SeminarCard({
     super.key,
     required this.seminar,
+    required this.onReviewChanged,
   });
+
+  void _showReviewDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: const Text(
+            'Ulasan Saya',
+            style: TextStyle(
+              color: darkNavy,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  seminar.title,
+                  style: const TextStyle(
+                    color: Colors.blueGrey,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                Row(
+                  children: List.generate(5, (index) {
+                    return Icon(
+                      index < (seminar.reviewRating ?? 0)
+                          ? Icons.star_rounded
+                          : Icons.star_border_rounded,
+                      color: const Color(0xFFE5B957),
+                      size: 30,
+                    );
+                  }),
+                ),
+
+                const SizedBox(height: 12),
+
+                Text(
+                  '${seminar.reviewRating ?? 0}/5',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: darkNavy,
+                  ),
+                ),
+
+                const SizedBox(height: 16),
+
+                const Text(
+                  'Komentar',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: darkNavy,
+                  ),
+                ),
+
+                const SizedBox(height: 6),
+
+                Text(
+                  seminar.reviewText ?? '-',
+                  style: const TextStyle(
+                    color: Colors.blueGrey,
+                    height: 1.5,
+                  ),
+                ),
+
+                if (seminar.reviewDate != null) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    'Tanggal ulasan: ${seminar.reviewDate}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Colors.blueGrey,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Tutup'),
+            ),
+          ],
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -227,24 +564,17 @@ class SeminarCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Image.network(
-            seminar.imageUrl,
+          Container(
             height: 150,
             width: double.infinity,
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) {
-              return Container(
-                height: 150,
-                color: softBlue,
-                child: const Center(
-                  child: Icon(
-                    Icons.image,
-                    size: 40,
-                    color: primaryBlue,
-                  ),
-                ),
-              );
-            },
+            color: softBlue,
+            child: const Center(
+              child: Icon(
+                Icons.event,
+                size: 48,
+                color: primaryBlue,
+              ),
+            ),
           ),
 
           Padding(
@@ -332,12 +662,10 @@ class SeminarCard extends StatelessWidget {
                 ],
 
                 const SizedBox(height: 16),
-
                 const Divider(
                   color: Color(0xFFEDF1F5),
                   height: 1,
                 ),
-
                 const SizedBox(height: 12),
 
                 if (isUpcoming)
@@ -352,7 +680,8 @@ class SeminarCard extends StatelessWidget {
                               context,
                               MaterialPageRoute(
                                 builder: (_) => MaterialPages(
-                                  seminarTitle: 'Materi Seminar',
+                                  seminarId: seminar.seminarId,
+                                  seminarTitle: seminar.title,
                                 ),
                               ),
                             );
@@ -371,41 +700,89 @@ class SeminarCard extends StatelessWidget {
                     ],
                   )
                 else
-                  Row(
+                  Column(
                     children: [
-                      Expanded(
-                        child: _actionButton(
-                          icon: Icons.workspace_premium_outlined,
-                          label: 'Sertifikat',
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const PlaceholderFeaturePage(
-                                  title: 'Sertifikat',
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _actionButton(
+                              icon: Icons.workspace_premium_outlined,
+                              label: 'Sertifikat',
+                              enabled: false,
+                              onTap: () {},
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _actionButton(
+                              icon: seminar.hasReview
+                                  ? Icons.visibility_outlined
+                                  : Icons.star_border,
+                              label: seminar.hasReview
+                                  ? 'Lihat Ulasan'
+                                  : 'Beri Ulasan',
+                              onTap: () {
+                                if (seminar.hasReview) {
+                                  _showReviewDialog(context);
+                                } else {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => ReviewPage(
+                                        seminarTitle: seminar.title,
+                                        registrationId:
+                                            seminar.registrationId,
+                                      ),
+                                    ),
+                                  ).then((_) {
+                                    onReviewChanged();
+                                  });
+                                }
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      if (seminar.hasReview) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEAF7EF),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.check_circle,
+                                color: Color(0xFF26965B),
+                                size: 18,
+                              ),
+                              const SizedBox(width: 8),
+                              const Expanded(
+                                child: Text(
+                                  'Kamu sudah memberikan ulasan',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Color(0xFF26965B),
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
-                            );
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _actionButton(
-                          icon: Icons.star_border,
-                          label: 'Beri Ulasan',
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const ReviewPage(
-                                  seminarTitle: 'Beri Ulasan',
+                              Text(
+                                '${seminar.reviewRating ?? 0}/5',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF26965B),
+                                  fontWeight: FontWeight.bold,
                                 ),
                               ),
-                            );
-                          },
+                            ],
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
               ],
@@ -425,7 +802,9 @@ class SeminarCard extends StatelessWidget {
     return OutlinedButton(
       onPressed: enabled ? onTap : null,
       style: OutlinedButton.styleFrom(
-        foregroundColor: enabled ? primaryBlue : Colors.blueGrey,
+        foregroundColor: enabled
+            ? primaryBlue
+            : Colors.blueGrey,
         side: BorderSide(
           color: enabled
               ? const Color(0xFFD0DEFF)
@@ -441,40 +820,17 @@ class SeminarCard extends StatelessWidget {
         children: [
           Icon(icon, size: 16),
           const SizedBox(width: 6),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
+          Flexible(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Halaman sementara untuk navigasi.
-/// Nantinya akan diganti dengan halaman Materi,
-/// Sertifikat, dan Ulasan yang sesungguhnya.
-
-class PlaceholderFeaturePage extends StatelessWidget {
-  final String title;
-
-  const PlaceholderFeaturePage({
-    super.key,
-    required this.title,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(title),
-        centerTitle: true,
-      ),
-      body: Center(
-        child: Text('Halaman $title'),
       ),
     );
   }
