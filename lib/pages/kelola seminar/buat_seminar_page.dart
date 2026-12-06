@@ -123,7 +123,7 @@ class _BuatSeminarPageState extends State<BuatSeminarPage> {
     _existingPosterUrl = seminar['poster']?.toString();
 
     _speakerNames
-      ..clear();
+      .clear();
 
     final speakers = seminar['speaker_names'];
     if (speakers is List) {

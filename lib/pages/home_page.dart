@@ -13,6 +13,7 @@ import 'explore_page.dart';
 import 'profile_page.dart';
 import 'seminar_detail_page.dart';
 import 'kelola seminar/kelolaseminar_homepage.dart';
+import 'notification_page.dart';
 
 /// Arahkan ke Beranda sesuai role (menghapus riwayat halaman sebelumnya).
 void goToHome(BuildContext context, String role) {
@@ -533,15 +534,18 @@ class _HomePageState extends State<_UserDashboard> {
                   color: Color(0xFF1E293B),
                   size: 22,
                 ),
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        'Anda memiliki ${data.unreadNotificationCount} notifikasi baru',
-                      ),
-                    ),
-                  );
-                },
+                onPressed: () async {
+                await Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const NotificationPage(),
+                  ),
+                );
+
+                if (mounted) {
+                  _reloadData();
+                }
+              },
               ),
               if (data.unreadNotificationCount > 0)
                 Positioned(

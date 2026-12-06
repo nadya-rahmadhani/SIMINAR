@@ -108,7 +108,7 @@ class HomeService {
 
     String fullName = 'Aditya Pratama';
     String? profilePicture;
-    int unreadNotifCount = 1;
+    int unreadNotifCount = 0;
 
     if (currentUser != null) {
       try {
