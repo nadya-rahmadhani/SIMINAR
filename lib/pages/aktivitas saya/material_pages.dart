@@ -1,7 +1,8 @@
-
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+import '../../services/organizer_material_service.dart';
 
 const Color primaryBlue = Color(0xFF2457E6);
 const Color darkNavy = Color(0xFF142B4D);
@@ -24,6 +25,7 @@ class MaterialPages extends StatefulWidget {
 
 class _MaterialPagesState extends State<MaterialPages> {
   final supabase = Supabase.instance.client;
+  final OrganizerMaterialService _materialService = OrganizerMaterialService();
 
   bool isLoading = true;
   String? errorMessage;
@@ -97,26 +99,25 @@ class _MaterialPagesState extends State<MaterialPages> {
   Future<void> openMaterial(SeminarMaterial material) async {
     if (material.fileUrl.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('File materi belum tersedia.'),
-        ),
-      );
-      return;
-    }
-
-    final uri = Uri.tryParse(material.fileUrl);
-
-    if (uri == null ||
-        (uri.scheme != 'https' && uri.scheme != 'http')) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('URL materi tidak valid.'),
-        ),
+        const SnackBar(content: Text('File materi belum tersedia.')),
       );
       return;
     }
 
     try {
+      // Buat signed URL dari Storage path atau URL lama.
+      final signedUrl = await _materialService.getMaterialSignedUrl({
+        'file_url': material.fileUrl,
+      });
+
+      if (!mounted) return;
+
+      final uri = Uri.tryParse(signedUrl);
+
+      if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
+        throw Exception('URL materi tidak valid.');
+      }
+
       final success = await launchUrl(
         uri,
         mode: LaunchMode.externalApplication,
@@ -124,9 +125,7 @@ class _MaterialPagesState extends State<MaterialPages> {
 
       if (!success && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Tidak dapat membuka file materi.'),
-          ),
+          const SnackBar(content: Text('Tidak dapat membuka file materi.')),
         );
       }
     } catch (error) {
@@ -135,6 +134,7 @@ class _MaterialPagesState extends State<MaterialPages> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Gagal membuka materi: $error'),
+          behavior: SnackBarBehavior.floating,
         ),
       );
     }
@@ -163,9 +163,7 @@ class _MaterialPagesState extends State<MaterialPages> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildHeader(),
-          Expanded(
-            child: _buildContent(),
-          ),
+          Expanded(child: _buildContent()),
         ],
       ),
     );
@@ -200,10 +198,7 @@ class _MaterialPagesState extends State<MaterialPages> {
           const SizedBox(height: 8),
           Text(
             '${materials.length} materi tersedia',
-            style: const TextStyle(
-              color: Colors.blueGrey,
-              fontSize: 14,
-            ),
+            style: const TextStyle(color: Colors.blueGrey, fontSize: 14),
           ),
         ],
       ),
@@ -212,11 +207,7 @@ class _MaterialPagesState extends State<MaterialPages> {
 
   Widget _buildContent() {
     if (isLoading) {
-      return const Center(
-        child: CircularProgressIndicator(
-          color: primaryBlue,
-        ),
-      );
+      return const Center(child: CircularProgressIndicator(color: primaryBlue));
     }
 
     if (errorMessage != null) {
@@ -226,27 +217,17 @@ class _MaterialPagesState extends State<MaterialPages> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
-                Icons.error_outline,
-                color: Colors.red,
-                size: 40,
-              ),
+              const Icon(Icons.error_outline, color: Colors.red, size: 40),
               const SizedBox(height: 12),
               const Text(
                 'Gagal memuat materi',
-                style: TextStyle(
-                  color: darkNavy,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: TextStyle(color: darkNavy, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
               Text(
                 errorMessage!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Colors.blueGrey,
-                  fontSize: 12,
-                ),
+                style: const TextStyle(color: Colors.blueGrey, fontSize: 12),
               ),
               const SizedBox(height: 16),
               ElevatedButton(
@@ -265,12 +246,7 @@ class _MaterialPagesState extends State<MaterialPages> {
         color: primaryBlue,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          children: [
-            SizedBox(
-              height: 500,
-              child: _buildEmptyState(),
-            ),
-          ],
+          children: [SizedBox(height: 500, child: _buildEmptyState())],
         ),
       );
     }
@@ -290,9 +266,7 @@ class _MaterialPagesState extends State<MaterialPages> {
             ),
           ),
           const SizedBox(height: 20),
-          ...materials.map(
-            (material) => _buildMaterialCard(material),
-          ),
+          ...materials.map((material) => _buildMaterialCard(material)),
         ],
       ),
     );
@@ -328,10 +302,7 @@ class _MaterialPagesState extends State<MaterialPages> {
         const Text(
           'Materi seminar belum tersedia. Silakan cek kembali nanti.',
           textAlign: TextAlign.center,
-          style: TextStyle(
-            color: Colors.blueGrey,
-            fontSize: 14,
-          ),
+          style: TextStyle(color: Colors.blueGrey, fontSize: 14),
         ),
       ],
     );
@@ -346,7 +317,7 @@ class _MaterialPagesState extends State<MaterialPages> {
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
-           color: Colors.black.withValues(alpha: 0.04),
+            color: Colors.black.withValues(alpha: 0.04),
             blurRadius: 10,
             offset: const Offset(0, 3),
           ),
@@ -395,20 +366,14 @@ class _MaterialPagesState extends State<MaterialPages> {
                   material.fileName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.blueGrey,
-                    fontSize: 10,
-                  ),
+                  style: const TextStyle(color: Colors.blueGrey, fontSize: 10),
                 ),
               ],
             ),
           ),
           IconButton(
             onPressed: () => openMaterial(material),
-            icon: const Icon(
-              Icons.download_rounded,
-              color: primaryBlue,
-            ),
+            icon: const Icon(Icons.download_rounded, color: primaryBlue),
             tooltip: 'Buka materi',
           ),
         ],

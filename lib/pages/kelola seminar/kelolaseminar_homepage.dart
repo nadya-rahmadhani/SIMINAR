@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../services/organizer_seminar_service.dart';
 import 'buat_seminar_page.dart';
 import 'peserta_page.dart';
+import 'verifikasi_pembayaran_page.dart';
+import 'materi_seminar_page.dart';
 
 class KelolaSeminarHomePage extends StatefulWidget {
   const KelolaSeminarHomePage({super.key});
@@ -73,9 +75,7 @@ class _KelolaSeminarHomePageState extends State<KelolaSeminarHomePage> {
     }
   }
 
-  Future<void> _openEditSeminar(
-    Map<String, dynamic> seminar,
-  ) async {
+  Future<void> _openEditSeminar(Map<String, dynamic> seminar) async {
     final result = await Navigator.push<bool>(
       context,
       MaterialPageRoute<bool>(
@@ -113,9 +113,7 @@ class _KelolaSeminarHomePageState extends State<KelolaSeminarHomePage> {
             ),
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, true),
-              style: TextButton.styleFrom(
-                foregroundColor: dialogColors.error,
-              ),
+              style: TextButton.styleFrom(foregroundColor: dialogColors.error),
               child: const Text('Hapus'),
             ),
           ],
@@ -139,8 +137,7 @@ class _KelolaSeminarHomePageState extends State<KelolaSeminarHomePage> {
         throw Exception('ID seminar tidak valid.');
       }
 
-      final permanentlyDeleted =
-          await _service.deleteSeminar(seminarId);
+      final permanentlyDeleted = await _service.deleteSeminar(seminarId);
 
       await _loadSeminars();
 
@@ -152,7 +149,7 @@ class _KelolaSeminarHomePageState extends State<KelolaSeminarHomePage> {
             permanentlyDeleted
                 ? 'Seminar berhasil dihapus.'
                 : 'Seminar memiliki pendaftaran atau materi, '
-                    'sehingga statusnya diubah menjadi Dibatalkan.',
+                      'sehingga statusnya diubah menjadi Dibatalkan.',
           ),
           behavior: SnackBarBehavior.floating,
         ),
@@ -182,12 +179,19 @@ class _KelolaSeminarHomePageState extends State<KelolaSeminarHomePage> {
     );
   }
 
-    Future<void> _openParticipants() async {
+  // NAVIGASI VERIFIKASI PEMBAYARAN
+  void _openVerification() {
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(builder: (_) => const VerifikasiPembayaranPage()),
+    );
+  }
+
+  // NAVIGASI PESERTA
+  Future<void> _openParticipants() async {
     await Navigator.push<void>(
       context,
-      MaterialPageRoute<void>(
-        builder: (_) => const PesertaPage(),
-      ),
+      MaterialPageRoute<void>(builder: (_) => const PesertaPage()),
     );
 
     if (!mounted) return;
@@ -195,12 +199,19 @@ class _KelolaSeminarHomePageState extends State<KelolaSeminarHomePage> {
     await _loadSeminars();
   }
 
-  void _openVerification() => _showComingSoon('Verifikasi');
+ void _openMaterials() {
+  Navigator.push<void>(
+    context,
+    MaterialPageRoute<void>(
+      builder: (_) => const KelolaMateriPage(),
+    ),
+  );
+}
 
-  void _openMaterials() => _showComingSoon('Materi');
-
+  // NAVIGASI STATISTIK
   void _openStatistics() => _showComingSoon('Statistik');
 
+  // NAVIGASI ULASAN
   void _openReviews() => _showComingSoon('Ulasan');
 
   // =====================================================
@@ -505,15 +516,10 @@ class _KelolaSeminarHomePageState extends State<KelolaSeminarHomePage> {
                       Navigator.pop(sheetContext);
                       await _openEditSeminar(seminar);
                     },
-                    icon: const Icon(
-                      Icons.edit_outlined,
-                      size: 18,
-                    ),
+                    icon: const Icon(Icons.edit_outlined, size: 18),
                     label: const Text(
                       'Edit Acara',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: TextStyle(fontWeight: FontWeight.w700),
                     ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: colors.primary,
@@ -535,15 +541,10 @@ class _KelolaSeminarHomePageState extends State<KelolaSeminarHomePage> {
                     onPressed: () {
                       _confirmDeleteSeminar(sheetContext, seminar);
                     },
-                    icon: const Icon(
-                      Icons.delete_outline,
-                      size: 18,
-                    ),
+                    icon: const Icon(Icons.delete_outline, size: 18),
                     label: const Text(
                       'Hapus Seminar',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: TextStyle(fontWeight: FontWeight.w700),
                     ),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: colors.error,
