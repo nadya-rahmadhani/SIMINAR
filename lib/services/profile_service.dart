@@ -1,4 +1,3 @@
-
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'auth_service.dart';
 
@@ -61,19 +60,29 @@ class ProfileService {
     );
   }
 
-  // Memperbarui data profil pengguna
+  // Memperbarui profil pada public.users dan metadata Supabase Auth
+  // melalui RPC agar keduanya selalu tersinkronisasi.
   static Future<void> updateProfile({
     required String fullName,
+    required String username,
     required String phone,
   }) async {
-    await _client.auth.updateUser(
-      UserAttributes(
-        data: {
-          'full_name': fullName.trim(),
-          'phone_number': AuthService.normalizePhone(phone),
-        },
-      ),
+    if (_client.auth.currentUser == null) {
+      throw Exception('Sesi login tidak tersedia. Silakan masuk kembali.');
+    }
+
+    await _client.rpc(
+      'update_my_profile',
+      params: {
+        'p_full_name': fullName.trim(),
+        'p_username': username.trim().toLowerCase(),
+        'p_phone_number': AuthService.normalizePhone(phone),
+      },
     );
+
+    // Memuat ulang session agar currentUser.userMetadata menggunakan
+    // metadata profil terbaru dari Supabase Auth.
+    await _client.auth.refreshSession();
   }
 
   // Mengubah kata sandi
