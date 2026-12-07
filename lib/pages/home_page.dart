@@ -1,13 +1,8 @@
-
 import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
 import '../services/home_service.dart';
 import '../widgets/auth_widgets.dart';
-import 'package:provider/provider.dart';
-
-import '../providers/seminar_provider.dart';
-import 'aktivitas saya/activity_page.dart' show ActivityPage;
 import 'auth_page.dart';
 import 'explore_page.dart';
 import 'profile_page.dart';
@@ -15,7 +10,7 @@ import 'seminar_detail_page.dart';
 import 'kelola seminar/kelolaseminar_homepage.dart';
 import 'notification_page.dart';
 
-/// Arahkan ke Beranda sesuai role (menghapus riwayat halaman sebelumnya).
+/// Arahkan ke Beranda sesuai role (menghapus riwayat halaman sebelumnya)
 void goToHome(BuildContext context, String role) {
   Navigator.pushAndRemoveUntil(
     context,
@@ -27,26 +22,19 @@ void goToHome(BuildContext context, String role) {
 }
 
 Future<void> _logout(BuildContext context) async {
-  try {
-    await AuthService.signOut();
-    if (!context.mounted) return;
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (_) => const AuthPage()),
-      (route) => false,
-    );
-  } catch (e) {
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(AuthService.friendlyError(e))),
-    );
-  }
+  await AuthService.signOut();
+  if (!context.mounted) return;
+  Navigator.pushAndRemoveUntil(
+    context,
+    MaterialPageRoute(builder: (_) => const AuthPage()),
+    (route) => false,
+  );
 }
 
 // ============================================================================
 // BERANDA USER (PESERTA & ORGANIZER)
 // ============================================================================
-class HomePage extends StatelessWidget {
+class HomePage extends StatefulWidget {
   final Function(int tabIndex, {String? initialCategory, String? initialSearch})?
       onNavigateTab;
   final Function(SeminarModel seminar)? onOpenSeminarDetail;
@@ -58,43 +46,24 @@ class HomePage extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    if (onNavigateTab != null || onOpenSeminarDetail != null) {
-      return _UserDashboard(
-        onNavigateTab: onNavigateTab,
-        onOpenSeminarDetail: onOpenSeminarDetail,
-      );
-    }
-    return const _HomeShell(isAdmin: false);
-  }
+  State<HomePage> createState() => _HomePageState();
 }
 
-class _UserDashboard extends StatefulWidget {
-  final Function(int tabIndex, {String? initialCategory, String? initialSearch})?
-      onNavigateTab;
-  final Function(SeminarModel seminar)? onOpenSeminarDetail;
-
-  const _UserDashboard({
-    this.onNavigateTab,
-    this.onOpenSeminarDetail,
-  });
-
-  @override
-  State<_UserDashboard> createState() => _HomePageState();
-}
-
-class _HomePageState extends State<_UserDashboard> {
+class _HomePageState extends State<HomePage> {
   final HomeService _homeService = HomeService();
   final TextEditingController _searchController = TextEditingController();
 
-  late Future<HomeDashboardData> _dashboardFuture;
+  HomeDashboardData? _dashboardData;
+  List<SeminarModel> _seminars = [];
+  bool _isInitialLoading = true;
+  bool _isFilteringSeminars = false;
   String? _selectedCategory;
   int _currentBottomIndex = 0;
 
   @override
   void initState() {
     super.initState();
-    _dashboardFuture = _homeService.fetchHomeDashboard();
+    _loadFullDashboard();
   }
 
   @override
@@ -103,70 +72,53 @@ class _HomePageState extends State<_UserDashboard> {
     super.dispose();
   }
 
-  void _reloadData() {
+  Future<void> _loadFullDashboard() async {
+    final data = await _homeService.fetchHomeDashboard(
+      searchQuery: _searchController.text,
+      selectedCategory: _selectedCategory,
+    );
+    if (!mounted) return;
     setState(() {
-      _dashboardFuture = _homeService.fetchHomeDashboard(
-        searchQuery: _searchController.text,
-        selectedCategory: _selectedCategory,
-      );
+      _dashboardData = data;
+      _seminars = data.recommendedSeminars;
+      _isInitialLoading = false;
     });
   }
 
-  // Navigasi ke ActivityPage yang sudah dibuat di lib/pages/activity_page.dart
-  void _openActivityPage() {
+  Future<void> _reloadSeminarsOnly() async {
+    setState(() => _isFilteringSeminars = true);
+    final results = await _homeService.fetchRecommendedSeminars(
+      searchQuery: _searchController.text,
+      selectedCategory: _selectedCategory,
+    );
+    if (!mounted) return;
+    setState(() {
+      _seminars = results;
+      _isFilteringSeminars = false;
+    });
+  }
+
+  void _openExplorePage() {
     if (widget.onNavigateTab != null) {
-      widget.onNavigateTab!(2);
+      widget.onNavigateTab!(1, initialCategory: _selectedCategory);
       return;
     }
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const ActivityPage()),
+      MaterialPageRoute(builder: (_) => const ExplorePage()),
     ).then((_) {
       if (mounted) {
         setState(() => _currentBottomIndex = 0);
-        _reloadData();
+        _loadFullDashboard();
       }
     });
-  }
-
-  // Navigasi ke halaman Jelajah Seminar (lib/pages/explore_page.dart)
-  void _openExplorePage({String? category, String? search}) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ExplorePage(
-          initialCategory: category,
-          initialSearch: search,
-        ),
-      ),
-    ).then((_) {
-      if (mounted) setState(() => _currentBottomIndex = 0);
-    });
-  }
-
-  // Navigasi ke detail seminar (lib/pages/seminar_detail_page.dart)
-  Future<void> _openSeminarDetail(String seminarId) async {
-    final provider = context.read<SeminarProvider>();
-    final navigator = Navigator.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    final found = await provider.selectById(seminarId);
-    if (!mounted) return;
-    if (!found) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Seminar tidak ditemukan.')),
-      );
-      return;
-    }
-    navigator.push(
-      MaterialPageRoute(builder: (_) => const SeminarDetailPage()),
-    );
   }
 
   void _showPendingFeatureNotice(String featureName) {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Halaman $featureName belum tersedia di repositori.'),
+        content: Text('Halaman $featureName belum digabung ke main.'),
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 2),
       ),
@@ -183,7 +135,7 @@ class _HomePageState extends State<_UserDashboard> {
 
   String _getInitials(String name) {
     final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return 'AP';
+    if (parts.isEmpty || parts.first.isEmpty) return 'U';
     if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
     return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
   }
@@ -218,6 +170,114 @@ class _HomePageState extends State<_UserDashboard> {
       }
     }
     return 'Rp$buffer';
+  }
+
+  void _showNotificationsSheet(List<HomeNotificationItem> items) {
+    if (items.any((n) => !n.isRead)) {
+      _homeService.markNotificationsAsRead().then((_) => _loadFullDashboard());
+    }
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFCBD5E1),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Notifikasi',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (items.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 28),
+                  child: Center(
+                    child: Text(
+                      'Belum ada notifikasi untuk saat ini.',
+                      style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                    ),
+                  ),
+                )
+              else
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 340),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: items.length,
+                    separatorBuilder: (_, _) =>
+                        const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                    itemBuilder: (_, index) {
+                      final notif = items[index];
+                      return ListTile(
+                        contentPadding: const EdgeInsets.symmetric(vertical: 4),
+                        leading: Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: notif.isRead
+                                ? const Color(0xFFF1F5F9)
+                                : const Color(0xFFEFF6FF),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            Icons.notifications_outlined,
+                            size: 19,
+                            color: notif.isRead
+                                ? const Color(0xFF64748B)
+                                : const Color(0xFF004AC6),
+                          ),
+                        ),
+                        title: Text(
+                          notif.title,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: notif.isRead
+                                ? FontWeight.w600
+                                : FontWeight.w700,
+                            color: const Color(0xFF0F172A),
+                          ),
+                        ),
+                        subtitle: Text(
+                          notif.message,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF64748B),
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _showSeminarQuickPreview(SeminarModel seminar) {
@@ -326,7 +386,11 @@ class _HomePageState extends State<_UserDashboard> {
                   ElevatedButton(
                     onPressed: () {
                       Navigator.pop(ctx);
-                      _openSeminarDetail(seminar.seminarId);
+                      if (widget.onOpenSeminarDetail != null) {
+                        widget.onOpenSeminarDetail!(seminar);
+                      } else {
+                        _openExplorePage();
+                      }
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF004AC6),
@@ -338,7 +402,7 @@ class _HomePageState extends State<_UserDashboard> {
                       ),
                     ),
                     child: const Text(
-                      'Daftar Sekarang',
+                      'Lihat di Jelajahi',
                       style: TextStyle(fontWeight: FontWeight.w600),
                     ),
                   ),
@@ -423,63 +487,58 @@ class _HomePageState extends State<_UserDashboard> {
 
   @override
   Widget build(BuildContext context) {
+    final data = _dashboardData ??
+        HomeDashboardData(
+          fullName: 'Pengguna SIMINAR',
+          notifications: const [],
+          recommendedSeminars: const [],
+          activeManagedSeminarsCount: 0,
+        );
+
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       body: SafeArea(
-        child: FutureBuilder<HomeDashboardData>(
-          future: _dashboardFuture,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting &&
-                !snapshot.hasData) {
-              return const Center(
+        child: _isInitialLoading
+            ? const Center(
                 child: CircularProgressIndicator(color: Color(0xFF004AC6)),
-              );
-            }
-
-            final data = snapshot.data ??
-                HomeDashboardData(
-                  fullName: 'Aditya Pratama',
-                  unreadNotificationCount: 1,
-                  recommendedSeminars: const [],
-                  activeManagedSeminarsCount: 2,
-                );
-
-            return RefreshIndicator(
-              color: const Color(0xFF004AC6),
-              onRefresh: () async => _reloadData(),
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildTopHeader(data),
-                    const SizedBox(height: 18),
-                    _buildHeroBanner(),
-                    const SizedBox(height: 16),
-                    _buildSearchBar(),
-                    const SizedBox(height: 22),
-                    _buildPopularCategoriesSection(),
-                    const SizedBox(height: 22),
-                    _buildRecommendedSection(data.recommendedSeminars),
-                    const SizedBox(height: 22),
-                    _buildEnrolledSeminarSection(data.latestEnrolledSeminar),
-                    const SizedBox(height: 20),
-                    _buildManageSeminarSection(data.activeManagedSeminarsCount),
-                  ],
+              )
+            : RefreshIndicator(
+                color: const Color(0xFF004AC6),
+                onRefresh: _loadFullDashboard,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildTopHeader(data),
+                      const SizedBox(height: 18),
+                      _buildHeroBanner(),
+                      const SizedBox(height: 16),
+                      _buildSearchBar(),
+                      const SizedBox(height: 22),
+                      _buildPopularCategoriesSection(),
+                      const SizedBox(height: 22),
+                      _buildRecommendedSection(_seminars),
+                      const SizedBox(height: 22),
+                      _buildEnrolledSeminarSection(data.latestEnrolledSeminar),
+                      const SizedBox(height: 20),
+                      _buildManageSeminarSection(
+                          data.activeManagedSeminarsCount),
+                    ],
+                  ),
                 ),
               ),
-            );
-          },
-        ),
       ),
-      bottomNavigationBar:
-          widget.onNavigateTab == null ? _buildBottomNavBar() : null,
+      bottomNavigationBar: _buildBottomNavBar(data.fullName),
     );
   }
 
-  // 1. HEADER SAPAAN PERSONAL, NOTIFIKASI, & BADGE INISIAL PROFIL
+  // 1. HEADER SAPAAN PERSONAL, NOTIFIKASI, & BADGE/FOTO PROFIL
   Widget _buildTopHeader(HomeDashboardData data) {
+    final hasPhoto =
+        data.profilePicture != null && data.profilePicture!.trim().isNotEmpty;
+
     return Row(
       children: [
         Expanded(
@@ -534,6 +593,7 @@ class _HomePageState extends State<_UserDashboard> {
                   color: Color(0xFF1E293B),
                   size: 22,
                 ),
+                onPressed: () => _showNotificationsSheet(data.notifications),
                 onPressed: () async {
                 await Navigator.push<void>(
                   context,
@@ -577,6 +637,7 @@ class _HomePageState extends State<_UserDashboard> {
           child: Container(
             width: 42,
             height: 42,
+            clipBehavior: Clip.antiAlias,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: const Color(0xFF004AC6),
@@ -589,14 +650,29 @@ class _HomePageState extends State<_UserDashboard> {
                 ),
               ],
             ),
-            child: Text(
-              _getInitials(data.fullName),
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-                fontSize: 14,
-              ),
-            ),
+            child: hasPhoto
+                ? Image.network(
+                    data.profilePicture!,
+                    width: 42,
+                    height: 42,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => Text(
+                      _getInitials(data.fullName),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
+                    ),
+                  )
+                : Text(
+                    _getInitials(data.fullName),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
           ),
         ),
       ],
@@ -696,13 +772,7 @@ class _HomePageState extends State<_UserDashboard> {
                 ),
                 const SizedBox(height: 16),
                 InkWell(
-                  onTap: () {
-                    if (widget.onNavigateTab != null) {
-                      widget.onNavigateTab!(1);
-                    } else {
-                      _openExplorePage();
-                    }
-                  },
+                  onTap: _openExplorePage,
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -749,9 +819,10 @@ class _HomePageState extends State<_UserDashboard> {
       child: TextField(
         controller: _searchController,
         textInputAction: TextInputAction.search,
-        onSubmitted: (_) => _reloadData(),
+        onSubmitted: (_) => _reloadSeminarsOnly(),
         onChanged: (val) {
-          if (val.isEmpty) _reloadData();
+          setState(() {});
+          if (val.isEmpty) _reloadSeminarsOnly();
         },
         style: const TextStyle(fontSize: 13.5, color: Color(0xFF0F172A)),
         decoration: InputDecoration(
@@ -774,7 +845,8 @@ class _HomePageState extends State<_UserDashboard> {
                   ),
                   onPressed: () {
                     _searchController.clear();
-                    _reloadData();
+                    setState(() {});
+                    _reloadSeminarsOnly();
                   },
                 )
               : null,
@@ -786,7 +858,7 @@ class _HomePageState extends State<_UserDashboard> {
     );
   }
 
-  // 4. KATEGORI POPULER (Teknologi, Bisnis, Desain, Pendidikan)
+  // 4. KATEGORI POPULER
   Widget _buildPopularCategoriesSection() {
     final categories = [
       {
@@ -829,13 +901,7 @@ class _HomePageState extends State<_UserDashboard> {
               ),
             ),
             GestureDetector(
-              onTap: () {
-                setState(() => _selectedCategory = null);
-                _reloadData();
-                if (widget.onNavigateTab != null) {
-                  widget.onNavigateTab!(1);
-                }
-              },
+              onTap: _openExplorePage,
               child: const Text(
                 'Lihat semua',
                 style: TextStyle(
@@ -864,7 +930,7 @@ class _HomePageState extends State<_UserDashboard> {
                     setState(() {
                       _selectedCategory = isSelected ? null : name;
                     });
-                    _reloadData();
+                    _reloadSeminarsOnly();
                   },
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 180),
@@ -927,7 +993,7 @@ class _HomePageState extends State<_UserDashboard> {
     );
   }
 
-  // 5. PILIHAN UNTUKMU (Horizontal Seminar Cards)
+  // 5. PILIHAN UNTUKMU
   Widget _buildRecommendedSection(List<SeminarModel> seminars) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -946,13 +1012,7 @@ class _HomePageState extends State<_UserDashboard> {
               ),
             ),
             GestureDetector(
-              onTap: () {
-                if (widget.onNavigateTab != null) {
-                  widget.onNavigateTab!(1, initialCategory: _selectedCategory);
-                } else {
-                  _openExplorePage(category: _selectedCategory);
-                }
-              },
+              onTap: _openExplorePage,
               child: const Text(
                 'Lihat semua',
                 style: TextStyle(
@@ -965,7 +1025,14 @@ class _HomePageState extends State<_UserDashboard> {
           ],
         ),
         const SizedBox(height: 12),
-        if (seminars.isEmpty)
+        if (_isFilteringSeminars)
+          const SizedBox(
+            height: 274,
+            child: Center(
+              child: CircularProgressIndicator(color: Color(0xFF004AC6)),
+            ),
+          )
+        else if (seminars.isEmpty)
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(20),
@@ -1165,7 +1232,7 @@ class _HomePageState extends State<_UserDashboard> {
     );
   }
 
-  // 6. SEMINAR YANG DIIKUTI (Terhubung ke ActivityPage)
+  // 6. SEMINAR YANG DIIKUTI
   Widget _buildEnrolledSeminarSection(EnrolledSeminarModel? enrolled) {
     final isVerified = enrolled?.paymentStatus == 'terverifikasi' ||
         enrolled?.paymentStatus == 'verified';
@@ -1198,7 +1265,13 @@ class _HomePageState extends State<_UserDashboard> {
           )
         else
           GestureDetector(
-            onTap: _openActivityPage,
+            onTap: () {
+              if (widget.onNavigateTab != null) {
+                widget.onNavigateTab!(2);
+              } else {
+                _showPendingFeatureNotice('Aktivitas Saya');
+              }
+            },
             child: Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
@@ -1294,7 +1367,7 @@ class _HomePageState extends State<_UserDashboard> {
     );
   }
 
-  // 7. KELOLA SEMINAR (Ringkasan Peran Penyelenggara)
+  // 7. KELOLA SEMINAR
   Widget _buildManageSeminarSection(int activeCount) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1376,7 +1449,7 @@ class _HomePageState extends State<_UserDashboard> {
   }
 
   // 8. BOTTOM NAVIGATION BAR
-  Widget _buildBottomNavBar() {
+  Widget _buildBottomNavBar(String userFullName) {
     final navItems = [
       {
         'label': 'Beranda',
@@ -1422,22 +1495,27 @@ class _HomePageState extends State<_UserDashboard> {
               return Expanded(
                 child: InkWell(
                   onTap: () {
-                    setState(() => _currentBottomIndex = index);
-                    if (index == 0) return;
-                    if (index == 2) {
-                      _openActivityPage();
-                      return;
-                    }
-                    if (widget.onNavigateTab != null) {
-                      widget.onNavigateTab!(index);
+                    if (index == 0) {
+                      setState(() => _currentBottomIndex = 0);
                       return;
                     }
                     if (index == 1) {
+                      setState(() => _currentBottomIndex = 1);
                       _openExplorePage();
+                      return;
+                    }
+                    if (widget.onNavigateTab != null) {
+                      setState(() => _currentBottomIndex = index);
+                      widget.onNavigateTab!(index);
+                      return;
+                    }
+                    if (index == 2) {
+                      _showPendingFeatureNotice('Aktivitas Saya');
                     } else if (index == 3) {
                       _showPendingFeatureNotice('Kelola Seminar');
                     } else if (index == 4) {
-                      _showAccountQuickMenu('Akun Pengguna');
+                      setState(() => _currentBottomIndex = 4);
+                      _showAccountQuickMenu(userFullName);
                     }
                   },
                   child: Column(
@@ -1491,88 +1569,38 @@ class _HomePageState extends State<_UserDashboard> {
 // ============================================================================
 class AdminHomePage extends StatelessWidget {
   const AdminHomePage({super.key});
+
   @override
-  Widget build(BuildContext context) => const _HomeShell(isAdmin: true);
-}
-
-/// Navigasi sementara untuk menghubungkan halaman yang tersedia.
-/// Ganti placeholder dengan halaman anggota kelompok saat sudah digabung.
-class _HomeShell extends StatefulWidget {
-  final bool isAdmin;
-  const _HomeShell({required this.isAdmin});
-  @override
-  State<_HomeShell> createState() => _HomeShellState();
-}
-
-class _HomeShellState extends State<_HomeShell> {
-  final _scaffold = GlobalKey<ScaffoldState>();
-  int _index = 0;
-  static const _userLabels = ['Beranda', 'Jelajah', 'Aktivitas', 'Kelola', 'Profil'];
-  static const _adminLabels = ['Dashboard', 'Pengguna', 'Acara', 'Moderasi', 'Profil'];
-  static const _userIcons = [Icons.home_outlined, Icons.search, Icons.confirmation_number_outlined,
-    Icons.grid_view_outlined, Icons.person_outline];
-  static const _adminIcons = [Icons.bar_chart, Icons.people_outline, Icons.calendar_today_outlined,
-    Icons.verified_user_outlined, Icons.person_outline];
-
-  List<String> get _labels => widget.isAdmin ? _adminLabels : _userLabels;
-  List<IconData> get _icons => widget.isAdmin ? _adminIcons : _userIcons;
-
-  void _openMenu() => _scaffold.currentState?.openDrawer();
-  void _select(int index) => setState(() => _index = index);
-
-  Widget _page() {
-    if (!widget.isAdmin && _index == 0) {
-      return _UserDashboard(
-        onNavigateTab: (index, {initialCategory, initialSearch}) =>
-            _select(index),
-      );
-    }
-    if (_index == 4) return ProfilePage(isAdmin: widget.isAdmin, onMenu: _openMenu);
-    if (!widget.isAdmin && _index == 2) return const ActivityPage();
-    if (!widget.isAdmin && _index == 1) return const ExplorePage();
-
-    // TAMBAHAN: membuka dashboard Kelola Seminar pada tab index 3.
-    if (!widget.isAdmin && _index == 3) {
-      return const KelolaSeminarHomePage();
-    }
-
-    final title = _index == 0 ? (widget.isAdmin ? 'Dashboard Admin' : 'Beranda User') : _labels[_index];
-    return Scaffold(
-      appBar: AppBar(title: Text(title), leading: IconButton(
-          onPressed: _openMenu, icon: const Icon(Icons.menu))),
-      body: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text(_index == 0 ? 'Login berhasil: $title' : '$title belum terintegrasi',
-            style: const TextStyle(color: textColor, fontSize: 16)),
-        if (_index == 0) ...[
-          const SizedBox(height: 16),
-          ElevatedButton(onPressed: () => _logout(context), child: const Text('Keluar')),
-        ],
-      ])),
+  Widget build(BuildContext context) {
+    return _PlaceholderHome(
+      title: 'Dashboard Admin',
+      onLogout: () => _logout(context),
     );
   }
+}
+
+class _PlaceholderHome extends StatelessWidget {
+  final String title;
+  final VoidCallback onLogout;
+  const _PlaceholderHome({required this.title, required this.onLogout});
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    key: _scaffold,
-    drawer: Drawer(child: SafeArea(child: ListView(children: [
-      const Padding(padding: EdgeInsets.all(20), child: Text('SIMINAR',
-          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold))),
-      for (var i = 0; i < _labels.length; i++)
-        ListTile(leading: Icon(_icons[i]), title: Text(_labels[i]), selected: _index == i,
-            onTap: () { Navigator.pop(context); _select(i); }),
-    ]))),
-    body: _page(),
-    bottomNavigationBar: BottomNavigationBar(
-      currentIndex: _index,
-      onTap: _select,
-      type: BottomNavigationBarType.fixed,
-      backgroundColor: Colors.white,
-      selectedItemColor: primaryBlue,
-      unselectedItemColor: const Color(0xFF94A3B8),
-      selectedFontSize: 11,
-      unselectedFontSize: 11,
-      items: [for (var i = 0; i < _labels.length; i++)
-        BottomNavigationBarItem(icon: Icon(_icons[i]), label: _labels[i])],
-    ),
-  );
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(title)),
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Login berhasil: $title',
+              style: const TextStyle(color: textColor, fontSize: 16),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton(onPressed: onLogout, child: const Text('Keluar')),
+          ],
+        ),
+      ),
+    );
+  }
 }

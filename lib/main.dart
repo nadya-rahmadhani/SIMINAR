@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'pages/auth_page.dart';
 import 'pages/home_page.dart';
+import 'pages/splash_page.dart';
 import 'providers/seminar_provider.dart';
 import 'services/auth_service.dart';
 import 'theme.dart';
@@ -34,7 +35,7 @@ class MainApp extends StatelessWidget {
       theme: theme.light(),
       darkTheme: theme.dark(),
       themeMode: ThemeMode.system,
-      home: const AuthGate(),
+      home: const SplashPage(),
     );
   }
 }

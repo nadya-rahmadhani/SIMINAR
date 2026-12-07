@@ -70,11 +70,38 @@ class EnrolledSeminarModel {
       registrationId: json['registration_id']?.toString() ?? '',
       paymentStatus:
           json['payment_status']?.toString() ?? 'menunggu_verifikasi',
-      title: seminarObj['title']?.toString() ?? 'Designing Products People Love',
+      title: seminarObj['title']?.toString() ?? 'Seminar Terdaftar',
       posterUrl: seminarObj['poster']?.toString() ?? '',
       startDatetime:
           DateTime.tryParse(seminarObj['start_datetime']?.toString() ?? '') ??
-              DateTime(2025, 5, 31, 9, 0),
+              DateTime.now(),
+    );
+  }
+}
+
+class HomeNotificationItem {
+  final String notificationId;
+  final String title;
+  final String message;
+  final bool isRead;
+  final DateTime createdAt;
+
+  HomeNotificationItem({
+    required this.notificationId,
+    required this.title,
+    required this.message,
+    required this.isRead,
+    required this.createdAt,
+  });
+
+  factory HomeNotificationItem.fromJson(Map<String, dynamic> json) {
+    return HomeNotificationItem(
+      notificationId: json['notification_id']?.toString() ?? '',
+      title: json['title']?.toString() ?? 'Notifikasi',
+      message: json['message']?.toString() ?? '',
+      isRead: json['is_read'] == true,
+      createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ??
+          DateTime.now(),
     );
   }
 }
@@ -82,15 +109,18 @@ class EnrolledSeminarModel {
 class HomeDashboardData {
   final String fullName;
   final String? profilePicture;
-  final int unreadNotificationCount;
+  final List<HomeNotificationItem> notifications;
   final List<SeminarModel> recommendedSeminars;
   final EnrolledSeminarModel? latestEnrolledSeminar;
   final int activeManagedSeminarsCount;
 
+  int get unreadNotificationCount =>
+      notifications.where((n) => !n.isRead).length;
+
   HomeDashboardData({
     required this.fullName,
     this.profilePicture,
-    required this.unreadNotificationCount,
+    required this.notifications,
     required this.recommendedSeminars,
     this.latestEnrolledSeminar,
     required this.activeManagedSeminarsCount,
@@ -106,34 +136,126 @@ class HomeService {
   }) async {
     final currentUser = _supabase.auth.currentUser;
 
-    String fullName = 'Aditya Pratama';
+    String fullName = 'Pengguna SIMINAR';
     String? profilePicture;
-    int unreadNotifCount = 0;
+    List<HomeNotificationItem> notifications = [];
+    EnrolledSeminarModel? enrolledSeminar;
+    int managedCount = 0;
 
     if (currentUser != null) {
-      try {
-        final userRes = await _supabase
-            .from('users')
-            .select('full_name, profile_picture')
-            .eq('user_id', currentUser.id)
-            .maybeSingle();
-
-        if (userRes != null) {
-          fullName = userRes['full_name']?.toString() ?? fullName;
-          profilePicture = userRes['profile_picture']?.toString();
-        }
-
-        final notifRes = await _supabase
-            .from('notifications')
-            .select('notification_id')
-            .eq('user_id', currentUser.id)
-            .eq('is_read', false);
-
-        unreadNotifCount = (notifRes as List).length;
-      } catch (_) {}
+      await Future.wait([
+        _fetchUserProfile(currentUser.id).then((res) {
+          if (res != null) {
+            fullName = res['full_name']?.toString() ?? fullName;
+            profilePicture = res['profile_picture']?.toString();
+          }
+        }),
+        _fetchNotifications(currentUser.id).then((res) {
+          notifications = res;
+        }),
+        _fetchLatestEnrolled(currentUser.id).then((res) {
+          enrolledSeminar = res;
+        }),
+        _fetchManagedCount(currentUser.id).then((res) {
+          managedCount = res;
+        }),
+      ]);
     }
 
-    List<SeminarModel> seminars = [];
+    final seminars = await fetchRecommendedSeminars(
+      searchQuery: searchQuery,
+      selectedCategory: selectedCategory,
+    );
+
+    return HomeDashboardData(
+      fullName: fullName,
+      profilePicture: profilePicture,
+      notifications: notifications,
+      recommendedSeminars: seminars,
+      latestEnrolledSeminar: enrolledSeminar,
+      activeManagedSeminarsCount: managedCount,
+    );
+  }
+
+  Future<PostgrestMap?> _fetchUserProfile(String userId) async {
+    try {
+      return await _supabase
+          .from('users')
+          .select('full_name, profile_picture')
+          .eq('user_id', userId)
+          .maybeSingle();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<List<HomeNotificationItem>> _fetchNotifications(String userId) async {
+    try {
+      final res = await _supabase
+          .from('notifications')
+          .select('notification_id, title, message, is_read, created_at')
+          .eq('user_id', userId)
+          .order('created_at', ascending: false)
+          .limit(15);
+
+      return (res as List)
+          .map((e) => HomeNotificationItem.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> markNotificationsAsRead() async {
+    final uid = _supabase.auth.currentUser?.id;
+    if (uid == null) return;
+    try {
+      await _supabase
+          .from('notifications')
+          .update({'is_read': true})
+          .eq('user_id', uid)
+          .eq('is_read', false);
+    } catch (_) {}
+    return null;
+  }
+
+  Future<EnrolledSeminarModel?> _fetchLatestEnrolled(String userId) async {
+    try {
+      final regRes = await _supabase
+          .from('registrations')
+          .select(
+            'registration_id, payment_status, seminars(title, poster, start_datetime)',
+          )
+          .eq('user_id', userId)
+          .order('created_at', ascending: false)
+          .limit(1)
+          .maybeSingle();
+
+      if (regRes != null) {
+        return EnrolledSeminarModel.fromJson(regRes);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<int> _fetchManagedCount(String userId) async {
+    try {
+      final managedRes = await _supabase
+          .from('seminars')
+          .select('seminar_id, organizer_profiles!inner(user_id)')
+          .eq('organizer_profiles.user_id', userId)
+          .eq('status', 'aktif');
+
+      return (managedRes as List).length;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  Future<List<SeminarModel>> fetchRecommendedSeminars({
+    String? searchQuery,
+    String? selectedCategory,
+  }) async {
     try {
       var query = _supabase
           .from('seminars')
@@ -153,96 +275,11 @@ class HomeService {
       final seminarRes =
           await query.order('start_datetime', ascending: true).limit(10);
 
-      seminars = (seminarRes as List)
+      return (seminarRes as List)
           .map((item) => SeminarModel.fromJson(item as Map<String, dynamic>))
           .toList();
     } catch (_) {
-      seminars = _fallbackSeminars();
+      return [];
     }
-
-    if (seminars.isEmpty &&
-        (searchQuery == null || searchQuery.isEmpty) &&
-        selectedCategory == null) {
-      seminars = _fallbackSeminars();
-    }
-
-    EnrolledSeminarModel? enrolledSeminar;
-    if (currentUser != null) {
-      try {
-        final regRes = await _supabase
-            .from('registrations')
-            .select(
-              'registration_id, payment_status, seminars(title, poster, start_datetime)',
-            )
-            .eq('user_id', currentUser.id)
-            .order('created_at', ascending: false)
-            .limit(1)
-            .maybeSingle();
-
-        if (regRes != null) {
-          enrolledSeminar = EnrolledSeminarModel.fromJson(regRes);
-        }
-      } catch (_) {}
-    }
-
-    enrolledSeminar ??= EnrolledSeminarModel(
-      registrationId: 'demo-reg-1',
-      paymentStatus: 'menunggu_verifikasi',
-      title: 'Designing Products People Love',
-      posterUrl:
-          'https://images.unsplash.com/photo-1505373877841-8d25f7d46678?w=800',
-      startDatetime: DateTime(2025, 5, 31, 9, 0),
-    );
-
-    int managedCount = 2;
-    if (currentUser != null) {
-      try {
-        final managedRes = await _supabase
-            .from('seminars')
-            .select('seminar_id, organizer_profiles!inner(user_id)')
-            .eq('organizer_profiles.user_id', currentUser.id)
-            .eq('status', 'aktif');
-
-        managedCount = (managedRes as List).length;
-      } catch (_) {}
-    }
-
-    return HomeDashboardData(
-      fullName: fullName,
-      profilePicture: profilePicture,
-      unreadNotificationCount: unreadNotifCount,
-      recommendedSeminars: seminars,
-      latestEnrolledSeminar: enrolledSeminar,
-      activeManagedSeminarsCount: managedCount,
-    );
-  }
-
-  List<SeminarModel> _fallbackSeminars() {
-    return [
-      SeminarModel(
-        seminarId: 'demo-1',
-        title: 'Future of AI & Human Creativity',
-        categoryName: 'Teknologi',
-        organizerName: 'Digital Indonesia',
-        posterUrl:
-            'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800',
-        eventType: 'offline',
-        displayLocation: 'Jakarta Convention Center',
-        startDatetime: DateTime(2025, 5, 24, 9, 0),
-        price: 150000,
-      ),
-      SeminarModel(
-        seminarId: 'demo-2',
-        title: 'Designing Products People Love',
-        categoryName: 'Desain',
-        organizerName: 'UXID Community',
-        posterUrl:
-            'https://images.unsplash.com/photo-1505373877841-8d25f7d46678?w=800',
-        eventType: 'online',
-        displayLocation: 'Online • Zoom',
-        startDatetime: DateTime(2025, 5, 31, 9, 0),
-        price: 0,
-      ),
-    ];
   }
 }
