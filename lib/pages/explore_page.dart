@@ -100,7 +100,7 @@ class _ExplorePageState extends State<ExplorePage> {
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: p.allCategories.length + 1,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
                 itemBuilder: (_, i) {
                   final value = i == 0 ? null : p.allCategories[i - 1];
                   final selected = p.category == value;

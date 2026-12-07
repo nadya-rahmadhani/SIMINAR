@@ -1,4 +1,3 @@
-﻿import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class SeminarModel {
@@ -178,7 +177,7 @@ class HomeService {
     );
   }
 
-  Future?> _fetchUserProfile(String userId) async {
+  Future<PostgrestMap?> _fetchUserProfile(String userId) async {
     try {
       return await _supabase
           .from('users')
@@ -217,6 +216,7 @@ class HomeService {
           .eq('user_id', uid)
           .eq('is_read', false);
     } catch (_) {}
+    return null;
   }
 
   Future<EnrolledSeminarModel?> _fetchLatestEnrolled(String userId) async {
