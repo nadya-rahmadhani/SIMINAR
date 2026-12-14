@@ -61,8 +61,9 @@ class MyRegistration {
   });
 
   bool get isConfirmed =>
-      paymentStatus == DbStatus.paymentFree ||
-      paymentStatus == DbStatus.paymentVerified;
+    registrationStatus == DbStatus.registered &&
+    (paymentStatus == DbStatus.paymentFree ||
+        paymentStatus == DbStatus.paymentVerified);
 
   bool get isRejected => paymentStatus == DbStatus.paymentRejected;
 

@@ -4,8 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show DateTimeRange;
 
 import '../models/seminar.dart';
-import '../services/registration_service.dart';
 import '../services/seminar_service.dart';
+import '../services/registration_service.dart';
 
 enum FormatFilter {
   semua('Semua'),
@@ -44,6 +44,27 @@ enum SortOption {
   const SortOption(this.label);
 }
 
+
+class RegistrationAccess {
+  final int registrationId;
+  final String registrationStatus;
+  final String paymentStatus;
+
+  const RegistrationAccess({
+    required this.registrationId,
+    required this.registrationStatus,
+    required this.paymentStatus,
+  });
+
+  /// Seminar gratis dapat diakses setelah terdaftar.
+  /// Seminar berbayar hanya dapat diakses setelah pembayaran berstatus paid.
+  bool get isConfirmed =>
+    registrationStatus == DbStatus.registered &&
+    (paymentStatus == DbStatus.paymentFree ||
+        paymentStatus == DbStatus.paymentVerified);
+}
+
+/// State aplikasi untuk alur: Jelajahi -> Detail -> Pendaftaran -> Pembayaran.
 class SeminarProvider extends ChangeNotifier {
   final SeminarService _service;
   final RegistrationService _registrations;
@@ -53,7 +74,6 @@ class SeminarProvider extends ChangeNotifier {
     RegistrationService? registrations,
   })  : _service = service ?? SeminarService(),
         _registrations = registrations ?? RegistrationService();
-
   List<Seminar> _all = const [];
   bool _loading = false;
   bool _loaded = false;
@@ -247,81 +267,100 @@ class SeminarProvider extends ChangeNotifier {
     return list;
   }
 
-  Seminar? _selected;
-  MyRegistration? _myRegistration;
-  bool _checkingRegistration = false;
 
-  Seminar? get selected => _selected;
+  // ---------------------------------------------------- Seminar terpilih
 
-  MyRegistration? get myRegistration => _myRegistration;
-  bool get checkingRegistration => _checkingRegistration;
+Seminar? _selected;
+MyRegistration? _myRegistration;
+bool _checkingRegistration = false;
 
-  void select(Seminar seminar) {
-    _selected = seminar;
-    _myRegistration = null;
-    _resetRegistration();
-    notifyListeners();
-    unawaited(refreshSelected());
+Seminar? get selected => _selected;
+
+MyRegistration? get myRegistration => _myRegistration;
+
+bool get checkingRegistration => _checkingRegistration;
+
+void select(Seminar seminar) {
+  _selected = seminar;
+  _resetRegistration();
+  _myRegistration = null;
+  _checkingRegistration = true;
+  notifyListeners();
+
+  unawaited(refreshSelected());
+}
+
+Future<bool> selectById(String id) async {
+  Seminar? found;
+
+  for (final s in _all) {
+    if (s.id == id) found = s;
   }
 
-  Future<bool> selectById(String id) async {
-    Seminar? found;
-    for (final s in _all) {
-      if (s.id == id) found = s;
+  if (found == null) {
+    try {
+      found = await _service.fetchById(id);
+    } catch (e) {
+      debugPrint('Gagal memuat seminar $id: $e');
     }
-    if (found == null) {
-      try {
-        found = await _service.fetchById(id);
-      } catch (e) {
-        debugPrint('Gagal memuat seminar $id: $e');
-        found = null;
-      }
-    }
-    if (found == null) return false;
-    select(found);
-    return true;
   }
 
-  Future<void> refreshSelected() async {
-    final current = _selected;
-    final seminarId = current?.dbId;
-    if (current == null || seminarId == null) return;
+  if (found == null) return false;
 
-    _checkingRegistration = true;
-    notifyListeners();
+  select(found);
+  return true;
+}
 
-    Seminar? fresh;
-    MyRegistration? mine;
-    try {
-      fresh = await _service.fetchById(current.id);
-    } catch (e) {
-      debugPrint('Gagal memperbarui detail seminar: $e');
-    }
-    try {
-      mine = await _registrations.findMine(seminarId);
-    } catch (e) {
+Future<void> refreshSelected() async {
+  final current = _selected;
+  final seminarId = current?.dbId;
 
-      debugPrint('Gagal memeriksa pendaftaran: $e');
-    }
-
-    if (_selected?.id != current.id) return;
-    if (fresh != null) {
-      _selected = fresh;
-      _all = [for (final s in _all) s.id == fresh.id ? fresh : s];
-    }
-    _myRegistration = mine;
+  if (current == null || seminarId == null) {
     _checkingRegistration = false;
     notifyListeners();
+    return;
   }
 
-  void _resetRegistration() {
-    _agreed = false;
-    _proof = null;
-    _registrationId = null;
-    _submitting = false;
-    _submitError = null;
+  _checkingRegistration = true;
+  notifyListeners();
+
+  Seminar? fresh;
+  MyRegistration? mine;
+
+  try {
+    fresh = await _service.fetchById(current.id);
+  } catch (e) {
+    debugPrint('Gagal memperbarui detail seminar: $e');
   }
 
+  try {
+    mine = await _registrations.findMine(seminarId);
+  } catch (e) {
+    debugPrint('Gagal memeriksa pendaftaran: $e');
+  }
+
+  if (_selected?.id != current.id) return;
+
+  if (fresh != null) {
+    _selected = fresh;
+    _all = [
+      for (final s in _all)
+        if (s.id == fresh.id) fresh else s,
+    ];
+  }
+
+  _myRegistration = mine;
+  _checkingRegistration = false;
+  notifyListeners();
+}
+
+void _resetRegistration() {
+  _agreed = false;
+  _proof = null;
+  _registrationId = null;
+  _submitting = false;
+  _submitError = null;
+}
   bool _agreed = false;
   bool get agreed => _agreed;
 
