@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
@@ -14,6 +13,11 @@ import 'profile_page.dart';
 import 'seminar_detail_page.dart';
 import 'kelola seminar/kelolaseminar_homepage.dart';
 import 'notification_page.dart';
+import 'admin_moderation_page.dart';
+import 'admin_dashboard_page.dart';
+import 'admin_users_page.dart';
+import 'admin_events_page.dart';
+import 'admin_profile_page.dart';
 
 /// Arahkan ke Beranda sesuai role (menghapus riwayat halaman sebelumnya).
 void goToHome(BuildContext context, String role) {
@@ -1520,35 +1524,51 @@ class _HomeShellState extends State<_HomeShell> {
   void _openMenu() => _scaffold.currentState?.openDrawer();
   void _select(int index) => setState(() => _index = index);
 
+  /// Pembungkus halaman Admin: AppBar + tombol menu drawer.
+  Widget _adminPage(String title, Widget body) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(title),
+        leading: IconButton(onPressed: _openMenu, icon: const Icon(Icons.menu)),
+      ),
+      body: body,
+    );
+  }
+
   Widget _page() {
-    if (!widget.isAdmin && _index == 0) {
+    // ---------------- ADMIN ----------------
+    if (widget.isAdmin) {
+      switch (_index) {
+        case 0:
+          return _adminPage(
+            'Dashboard Admin',
+            AdminDashboardPage(onNavigate: _select),
+          );
+        case 1:
+          return _adminPage('Pengguna', const AdminUsersPage());
+        case 2:
+          return _adminPage('Acara', const AdminEventsPage());
+        case 3:
+          return _adminPage('Moderasi', const AdminModerationPage());
+        case 4:
+          return _adminPage(
+            'Profil',
+            AdminProfilePage(onLogout: () => _logout(context)),
+          );
+      }
+    }
+
+    // ---------------- USER ----------------
+    if (_index == 0) {
       return _UserDashboard(
         onNavigateTab: (index, {initialCategory, initialSearch}) =>
             _select(index),
       );
     }
-    if (_index == 4) return ProfilePage(isAdmin: widget.isAdmin, onMenu: _openMenu);
-    if (!widget.isAdmin && _index == 2) return const ActivityPage();
-    if (!widget.isAdmin && _index == 1) return const ExplorePage();
-
-    // TAMBAHAN: membuka dashboard Kelola Seminar pada tab index 3.
-    if (!widget.isAdmin && _index == 3) {
-      return const KelolaSeminarHomePage();
-    }
-
-    final title = _index == 0 ? (widget.isAdmin ? 'Dashboard Admin' : 'Beranda User') : _labels[_index];
-    return Scaffold(
-      appBar: AppBar(title: Text(title), leading: IconButton(
-          onPressed: _openMenu, icon: const Icon(Icons.menu))),
-      body: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text(_index == 0 ? 'Login berhasil: $title' : '$title belum terintegrasi',
-            style: const TextStyle(color: textColor, fontSize: 16)),
-        if (_index == 0) ...[
-          const SizedBox(height: 16),
-          ElevatedButton(onPressed: () => _logout(context), child: const Text('Keluar')),
-        ],
-      ])),
-    );
+    if (_index == 1) return const ExplorePage();
+    if (_index == 2) return const ActivityPage();
+    if (_index == 3) return const KelolaSeminarHomePage();
+    return ProfilePage(isAdmin: widget.isAdmin, onMenu: _openMenu);
   }
 
   @override
