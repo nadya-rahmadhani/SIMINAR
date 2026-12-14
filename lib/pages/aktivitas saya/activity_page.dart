@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../providers/seminar_provider.dart';
 import '../seminar_detail_page.dart';
@@ -102,6 +103,38 @@ Future<void> fetchActivities() async {
         reviewMap[registrationId] = review;
       }
     }
+    // Mengambil data sertifikat
+final Map<int, Map<String, dynamic>> certificateMap = {};
+
+if (registrationIds.isNotEmpty) {
+  final certificateResponse = await supabase
+      .from('certificates')
+      .select('''
+        registration_id,
+        certificate_number,
+        certificate_url,
+        issued_at
+      ''')
+      .inFilter('registration_id', registrationIds);
+
+  for (final certificate in certificateResponse) {
+    final registrationId =
+        certificate['registration_id'] as int;
+
+    certificateMap[registrationId] = certificate;
+  }
+  for (final certificate in certificateResponse) {
+  final registrationId =
+      certificate['registration_id'] as int;
+
+  certificateMap[registrationId] = certificate;
+}
+
+// TAMBAHKAN DI SINI
+debugPrint('REGISTRATION IDS: $registrationIds');
+debugPrint('CERTIFICATE RESPONSE: $certificateResponse');
+debugPrint('CERTIFICATE MAP: $certificateMap');
+}
 
     // 4. Membentuk data aktivitas
     final List<Seminar> loadedSeminars = [];
@@ -152,6 +185,7 @@ Future<void> fetchActivities() async {
 
       // Mengambil ulasan berdasarkan registration_id
       final reviewData = reviewMap[registrationId];
+      final certificateData = certificateMap[registrationId];
 
       loadedSeminars.add(
         Seminar(
@@ -169,6 +203,8 @@ Future<void> fetchActivities() async {
           reviewRating: reviewData?['rating'] as int?,
           reviewText: reviewData?['review_text'] as String?,
           reviewDate: reviewData?['review_date']?.toString(),
+          certificateUrl: certificateData?['certificate_url']?.toString(),
+          certificateNumber: certificateData?['certificate_number']?.toString(),
         ),
       );
     }
@@ -423,6 +459,8 @@ class Seminar {
   final int? reviewRating;
   final String? reviewText;
   final String? reviewDate;
+  final String? certificateUrl;
+  final String? certificateNumber;
 
   Seminar({
     required this.registrationId,
@@ -437,6 +475,8 @@ class Seminar {
     this.reviewRating,
     this.reviewText,
     this.reviewDate,
+    this.certificateUrl,
+    this.certificateNumber,
   });
 }
 
@@ -563,6 +603,218 @@ class SeminarCard extends StatelessWidget {
       },
     );
   }
+
+void _showCertificateDialog(BuildContext context) {
+  showDialog(
+    context: context,
+    builder: (dialogContext) {
+      return Dialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.workspace_premium_rounded,
+                color: Color(0xFFD6AC52),
+                size: 48,
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'SERTIFIKAT',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 2,
+                  color: darkNavy,
+                ),
+              ),
+              const Text(
+                'PENGHARGAAN PARTISIPASI',
+                style: TextStyle(
+                  fontSize: 9,
+                  letterSpacing: 1.5,
+                  color: Colors.blueGrey,
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              // Preview sertifikat
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFDFBF5),
+                  border: Border.all(
+                    color: const Color(0xFFD6AC52),
+                    width: 2,
+                  ),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Column(
+                  children: [
+                    const Icon(
+                      Icons.workspace_premium,
+                      color: Color(0xFFD6AC52),
+                      size: 32,
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'CERTIFICATE OF PARTICIPATION',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: darkNavy,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'Diberikan kepada',
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: Colors.blueGrey,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    const Text(
+                      'Nama Peserta',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: darkNavy,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Atas partisipasinya dalam kegiatan seminar:',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: Colors.blueGrey,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      seminar.title,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: darkNavy,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const Divider(
+                      color: Color(0xFFD6AC52),
+                    ),
+                    const Text(
+                      'SIMINAR',
+                      style: TextStyle(
+                        color: darkNavy,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 2,
+                      ),
+                    ),
+                    const Text(
+                      'Certificate of Achievement',
+                      style: TextStyle(
+                        fontSize: 9,
+                        color: Colors.blueGrey,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 16),
+              const Text(
+                'Preview sertifikat sementara. '
+                'File sertifikat asli akan muncul setelah diterbitkan oleh penyelenggara.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.blueGrey,
+                  fontSize: 11,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Tutup'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+
+Future<void> _openCertificate(BuildContext context) async {
+  final certificatePath = seminar.certificateUrl;
+
+  if (certificatePath == null || certificatePath.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Sertifikat belum diterbitkan.'),
+      ),
+    );
+    return;
+  }
+
+  try {
+    String fileUrl;
+
+    // Jika database menyimpan URL lengkap
+    if (certificatePath.startsWith('http')) {
+      fileUrl = certificatePath;
+    } else {
+      // Jika database menyimpan path file Storage
+      fileUrl = await Supabase.instance.client.storage
+          .from('certificates')
+          .createSignedUrl(certificatePath, 3600);
+    }
+
+    final uri = Uri.parse(fileUrl);
+
+    final opened = await launchUrl(
+      uri,
+      mode: LaunchMode.externalApplication,
+    );
+
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Gagal membuka sertifikat.'),
+        ),
+      );
+    }
+  } catch (e) {
+    debugPrint('ERROR OPEN CERTIFICATE: $e');
+
+    if (!context.mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Gagal membuka sertifikat: $e'),
+      ),
+    );
+  }
+}
+
+
 
   @override
   Widget build(BuildContext context) {
@@ -699,10 +951,9 @@ class SeminarCard extends StatelessWidget {
                         Expanded(
                           child: _actionButton(
                             icon: Icons.workspace_premium_outlined,
-                            label: 'Sertifikat',
-                            enabled: false,
-                            onTap: () {},
-                          ),
+                            label: 'Lihat Sertifikat',
+                            onTap: () => _showCertificateDialog(context),
+                            ),
                         ),
                       ],
                     )
@@ -713,11 +964,15 @@ class SeminarCard extends StatelessWidget {
                           children: [
                             Expanded(
                               child: _actionButton(
-                                icon: Icons.workspace_premium_outlined,
-                                label: 'Sertifikat',
-                                enabled: false,
-                                onTap: () {},
-                              ),
+                               icon: Icons.workspace_premium_outlined,
+                               label: seminar.certificateUrl != null &&
+                                 seminar.certificateUrl!.isNotEmpty
+                                 ? 'Lihat Sertifikat'
+                                  : 'Sertifikat Belum Tersedia',
+                                  enabled: seminar.certificateUrl != null &&
+                                   seminar.certificateUrl!.isNotEmpty,
+                                   onTap: () => _openCertificate(context),
+                                ),
                             ),
                             const SizedBox(width: 8),
                             Expanded(
