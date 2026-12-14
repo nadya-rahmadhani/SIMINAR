@@ -3,14 +3,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../models/seminar.dart';
 import '../providers/seminar_provider.dart';
+import '../services/registration_service.dart';
 import '../widgets/seminar_colors.dart';
 import '../utils/format.dart';
 import '../widgets/seminar_widgets.dart';
 import 'payment_status_page.dart';
 import '../widgets/seminar_layout.dart';
 
-const int _maxProofBytes = 5 * 1024 * 1024;
 const String _accountNumber = '1280889102';
 
 class PaymentPage extends StatelessWidget {
@@ -31,8 +32,8 @@ class PaymentPage extends StatelessWidget {
     final cs = theme.colorScheme;
     final text = theme.textTheme;
 
-    // Batas bayar: sehari sebelum acara, pukul 23.59 WIB.
-    final deadline = seminar.date.subtract(const Duration(days: 1));
+    final deadline = seminar.closesAt;
+    final reg = p.myRegistration;
 
     return Scaffold(
       appBar: AppBar(
@@ -46,7 +47,22 @@ class PaymentPage extends StatelessWidget {
       body: ListView(
         padding: pagePadding(context),
         children: [
-          // Total pembayaran
+          if (reg != null && reg.isRejected) ...[
+            Card.outlined(
+              margin: EdgeInsets.zero,
+              color: cs.errorContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(
+                  'Bukti pembayaran sebelumnya ditolak penyelenggara. '
+                  'Pastikan nominal sesuai, lalu unggah bukti yang baru.',
+                  style: text.bodyMedium?.copyWith(color: cs.onErrorContainer),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
+
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
@@ -76,7 +92,8 @@ class PaymentPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Selesaikan sebelum ${formatDate(deadline)}, 23.59 WIB',
+                  'Selesaikan sebelum ${formatDate(deadline)}, '
+                  '${formatClock(deadline)} WIB',
                   style: text.bodySmall?.copyWith(
                     color: cs.onPrimary.withValues(alpha: 0.85),
                   ),
@@ -225,26 +242,51 @@ class PaymentPage extends StatelessWidget {
   Future<void> _pickProof(BuildContext context) async {
     final p = context.read<SeminarProvider>();
     final messenger = ScaffoldMessenger.of(context);
+    void show(String message) =>
+        messenger.showSnackBar(SnackBar(content: Text(message)));
+
     final file = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png'],
     );
     if (file == null) return;
     final size = file.lengthSync() ?? await file.length() ?? 0;
-    if (size > _maxProofBytes) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Ukuran file maksimal 5 MB.')),
-      );
+    if (size > maxProofBytes) {
+      show('Ukuran file maksimal 5 MB.');
       return;
     }
-    p.setProof(file.name, size);
+
+    final ProofFile proof;
+    try {
+      proof = ProofFile(name: file.name, bytes: await file.readAsBytes());
+    } catch (e) {
+      debugPrint('Gagal membaca file bukti: $e');
+      show('File tidak dapat dibaca. Coba pilih file lain.');
+      return;
+    }
+    if (proof.contentType == null) {
+      show('Format file harus PDF, JPG, atau PNG.');
+      return;
+    }
+    if (proof.size > maxProofBytes) {
+      show('Ukuran file maksimal 5 MB.');
+      return;
+    }
+    p.setProof(proof);
   }
 
   Future<void> _submit(BuildContext context) async {
     final p = context.read<SeminarProvider>();
     final navigator = Navigator.of(context);
-    await p.submitPayment();
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await p.submitPayment();
     if (!context.mounted) return;
+    if (!ok) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(p.submitError ?? 'Bukti pembayaran gagal dikirim.')),
+      );
+      return;
+    }
     navigator.pushReplacement(
       MaterialPageRoute<void>(builder: (_) => const PaymentStatusPage()),
     );

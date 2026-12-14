@@ -1,9 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/auth_service.dart';
 import '../services/profile_service.dart';
+import '../services/admin_activity_service.dart';
 import 'auth_page.dart';
 import 'edit_profile_page.dart';
+import 'admin_activity_page.dart';
+import 'admin_notification_settings_page.dart';
+import 'admin_app_info_page.dart';
+import 'notification_page.dart';
+import 'help_center_page.dart';
 
 const _navy = Color(0xFF0B1F3A);
 const _blue = Color(0xFF2459E8);
@@ -25,6 +32,15 @@ class ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<ProfilePage> {
   bool _loggingOut = false;
 
+  Future<void> _openNotifications() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const NotificationPage(),
+      ),
+    );
+  }
+
   void _message(String title, String message) {
     showDialog<void>(
       context: context,
@@ -37,10 +53,6 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  void _notReady(String title) => _message(title,
-      'Fitur ini belum terhubung ke layanan SIMINAR.');
-
-  
 Future<void> _account(ProfileData profile) async {
   if (!widget.isAdmin) {
     final updated = await Navigator.push<bool>(
@@ -98,11 +110,129 @@ Future<void> _account(ProfileData profile) async {
   );
 
   Future<void> _password() async {
-    final updated = await Navigator.push<bool>(context,
-        MaterialPageRoute(builder: (_) => const _PasswordPage()));
+    final updated = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _PasswordPage(isAdmin: widget.isAdmin),
+      ),
+    );
     if (!mounted || updated != true) return;
     ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Kata sandi berhasil diperbarui.')));
+  }
+
+  void _openHelpCenter() {
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => const HelpCenterPage(),
+    ),
+  );
+}
+
+  void _showSecurityPrivacy() {
+  final user = Supabase.instance.client.auth.currentUser;
+
+  final email = user?.email ?? 'Email tidak tersedia';
+  final verified = user?.emailConfirmedAt != null;
+
+  showModalBottomSheet(
+    context: context,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(20),
+      ),
+    ),
+    builder: (sheetContext) {
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Keamanan & Privasi',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+
+              const SizedBox(height: 18),
+
+              ListTile(
+                leading: const Icon(Icons.lock_outline),
+                title: const Text('Ubah Password'),
+                subtitle: const Text(
+                  'Perbarui password akun SIMINAR',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _password();
+                },
+              ),
+
+              const Divider(),
+
+              ListTile(
+                leading: const Icon(Icons.email_outlined),
+                title: const Text('Status Email'),
+                subtitle: Text(
+                  '$email\n${verified ? "Email terverifikasi" : "Email belum terverifikasi"}',
+                ),
+                trailing: Icon(
+                  verified
+                      ? Icons.verified
+                      : Icons.warning_amber,
+                  color: verified ? Colors.green : Colors.orange,
+                ),
+              ),
+
+              const Divider(),
+
+              const ListTile(
+                leading: Icon(Icons.privacy_tip_outlined),
+                title: Text('Informasi Privasi'),
+                subtitle: Text(
+                  'Data akun dan aktivitas seminar digunakan '
+                  'untuk mendukung layanan SIMINAR. '
+                  'Informasi akun hanya dapat diakses sesuai '
+                  'hak akses pengguna.',
+                ),
+              ),
+
+              const SizedBox(height: 12),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+  void _openAdminActivity() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const AdminActivityPage()),
+    );
+  }
+
+  void _openAdminNotificationSettings() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const AdminNotificationSettingsPage(),
+      ),
+    );
+  }
+
+  void _openAppInfo() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const AdminAppInfoPage()),
+    );
   }
 
   Future<void> _logout() async {
@@ -176,25 +306,41 @@ Future<void> _account(ProfileData profile) async {
                           () => _account(profile)),
                       if (admin) ...[
                         _line(),
-                        _menu(Icons.verified_user_outlined, 'Ubah kata sandi', _password),
+                        _menu(
+                          Icons.verified_user_outlined,
+                          'Keamanan & privasi',
+                          _showSecurityPrivacy,
+                        ),
                         _line(),
-                        _menu(Icons.notifications_none, 'Pengaturan notifikasi',
-                            () => _notReady('Pengaturan notifikasi')),
+                        _menu(
+                          Icons.notifications_none,
+                          'Pengaturan notifikasi',
+                          _openAdminNotificationSettings,
+                        ),
                         _line(),
-                        _menu(Icons.history, 'Riwayat aktivitas',
-                            () => _notReady('Riwayat aktivitas')),
+                        _menu(
+                          Icons.history,
+                          'Riwayat aktivitas',
+                          _openAdminActivity,
+                        ),
                         _line(),
-                        _menu(Icons.settings_outlined, 'Pengaturan aplikasi',
-                            () => _notReady('Pengaturan aplikasi')),
+                        _menu(
+                          Icons.info_outline,
+                          'Informasi aplikasi',
+                          _openAppInfo,
+                        ),
                       ] else ...[
                         _line(),
-                        _menu(Icons.notifications_none, 'Notifikasi',
-                            () => _notReady('Notifikasi')),
+                        _menu(
+                          Icons.notifications_none,
+                          'Notifikasi',
+                          _openNotifications,
+                        ),  
                         _line(),
-                        _menu(Icons.verified_user_outlined, 'Keamanan & privasi', _password),
+                        _menu(Icons.verified_user_outlined, 'Keamanan & privasi', _showSecurityPrivacy),
                         _line(),
-                        _menu(Icons.menu_book_outlined, 'Pusat bantuan', () => _message(
-                            'Pusat bantuan', 'Untuk kendala akun atau seminar, hubungi pengelola SIMINAR.')),
+                        _menu(
+                          Icons.menu_book_outlined, 'Pusat bantuan', _openHelpCenter),
                       ],
                     ]),
                   ),
@@ -298,7 +444,10 @@ Future<void> _account(ProfileData profile) async {
 }
 
 class _PasswordPage extends StatefulWidget {
-  const _PasswordPage();
+  final bool isAdmin;
+
+  const _PasswordPage({required this.isAdmin});
+
   @override
   State<_PasswordPage> createState() => _PasswordPageState();
 }
@@ -321,6 +470,22 @@ class _PasswordPageState extends State<_PasswordPage> {
     setState(() => _loading = true);
     try {
       await ProfileService.changePassword(_password.text);
+
+      // Catat perubahan kata sandi hanya untuk akun Admin.
+      // Kegagalan pencatatan tidak membatalkan perubahan kata sandi.
+      if (widget.isAdmin) {
+        try {
+          await AdminActivityService.log(
+            activityType: 'password_updated',
+            description: 'Admin memperbarui kata sandi akun.',
+            referenceType: 'user',
+            referenceId: Supabase.instance.client.auth.currentUser?.id,
+          );
+        } catch (_) {
+          // Logging bersifat tambahan; proses utama tetap berhasil.
+        }
+      }
+
       if (!mounted) return;
       Navigator.pop(context, true);
     } catch (e) {

@@ -1,32 +1,70 @@
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AuthService {
   static final SupabaseClient _client = Supabase.instance.client;
 
+  /// Normalisasi nomor telepon Indonesia.
   /// 08xxx / 62xxx / +62xxx -> +62xxx
   static String normalizePhone(String input) {
     var p = input.trim().replaceAll(RegExp(r'[\s-]'), '');
+
     if (p.startsWith('+')) return p;
     if (p.startsWith('0')) return '+62${p.substring(1)}';
     if (p.startsWith('62')) return '+$p';
+
     return '+62$p';
   }
 
+  /// Mengecek ketersediaan username saat registrasi.
   static Future<bool> isUsernameAvailable(String username) async {
-    final res = await _client
-        .rpc('is_username_available', params: {'p_username': username.trim()});
+    final res = await _client.rpc(
+      'is_username_available',
+      params: {
+        'p_username': username.trim(),
+      },
+    );
+
     return res == true;
   }
 
-  /// Mengembalikan email dari input "email atau username". Null jika tidak ada.
+  /// Mengecek username saat pengguna mengedit profil.
+  ///
+  /// Username milik akun sendiri tetap dianggap tersedia.
+  /// Username milik pengguna lain tetap harus unik.
+  static Future<bool> isUsernameAvailableForUpdate({
+    required String username,
+    required String currentUsername,
+  }) async {
+    final candidate = username.trim().toLowerCase();
+    final current = currentUsername.trim().toLowerCase();
+
+    if (candidate.isEmpty) return false;
+
+    // Jika username tidak berubah, tidak perlu mengecek duplikasi.
+    if (candidate == current) return true;
+
+    // Jika berubah, gunakan RPC yang sudah tersedia.
+    return await isUsernameAvailable(candidate);
+  }
+
+  /// Mengembalikan email berdasarkan input email atau username.
   static Future<String?> resolveEmail(String identifier) async {
     final id = identifier.trim();
+
     if (id.contains('@')) return id;
-    final res =
-        await _client.rpc('get_email_by_username', params: {'p_username': id});
+
+    final res = await _client.rpc(
+      'get_email_by_username',
+      params: {
+        'p_username': id,
+      },
+    );
+
     return res as String?;
   }
 
+  /// Registrasi pengguna baru.
   static Future<void> signUp({
     required String fullName,
     required String phone,
@@ -44,13 +82,20 @@ class AuthService {
       },
     );
 
-    // Email sudah terdaftar & terverifikasi -> Supabase mengembalikan user tanpa identities
-    if (res.user != null && (res.user!.identities?.isEmpty ?? false)) {
-      throw const AuthException('Email sudah terdaftar. Silakan masuk.');
+    // Email sudah terdaftar dan terverifikasi.
+    if (res.user != null &&
+        (res.user!.identities?.isEmpty ?? false)) {
+      throw const AuthException(
+        'Email sudah terdaftar. Silakan masuk.',
+      );
     }
   }
 
-  static Future<void> verifyEmail(String email, String code) async {
+  /// Verifikasi email menggunakan OTP.
+  static Future<void> verifyEmail(
+    String email,
+    String code,
+  ) async {
     await _client.auth.verifyOTP(
       type: OtpType.signup,
       email: email.trim(),
@@ -58,56 +103,88 @@ class AuthService {
     );
   }
 
+  /// Mengirim ulang kode verifikasi.
   static Future<void> resendCode(String email) async {
-    await _client.auth.resend(type: OtpType.signup, email: email.trim());
+    await _client.auth.resend(
+      type: OtpType.signup,
+      email: email.trim(),
+    );
   }
 
-  static Future<void> signIn(String email, String password) async {
+  /// Login menggunakan email.
+  static Future<void> signIn(
+    String email,
+    String password,
+  ) async {
     await _client.auth.signInWithPassword(
       email: email.trim(),
       password: password,
     );
   }
 
-  /// 'admin' atau 'user'
+  /// Mengambil role pengguna dari tabel public.users.
+  /// Nilai role: admin atau user.
   static Future<String> getRole() async {
     final uid = _client.auth.currentUser?.id;
+
     if (uid == null) return 'user';
+
     final row = await _client
         .from('users')
         .select('role')
         .eq('user_id', uid)
         .maybeSingle();
+
     return (row?['role'] as String?)?.toLowerCase() ?? 'user';
   }
 
-  static Future<void> signOut() => _client.auth.signOut();
+  /// Logout.
+  static Future<void> signOut() {
+    return _client.auth.signOut();
+  }
 
-  /// Pesan error ramah pengguna (Bahasa Indonesia)
+  /// Pesan error ramah pengguna.
   static String friendlyError(Object e) {
     if (e is AuthException) {
       final msg = e.message.toLowerCase();
-      if (e.code == 'email_not_confirmed' || msg.contains('not confirmed')) {
+
+      if (e.code == 'email_not_confirmed' ||
+          msg.contains('not confirmed')) {
         return 'Email belum diverifikasi.';
       }
-      if (msg.contains('invalid login') || msg.contains('invalid credentials')) {
+
+      if (msg.contains('invalid login') ||
+          msg.contains('invalid credentials')) {
         return 'Email/username atau kata sandi salah.';
       }
-      if (msg.contains('already registered') || msg.contains('sudah terdaftar')) {
+
+      if (msg.contains('already registered') ||
+          msg.contains('sudah terdaftar')) {
         return 'Email sudah terdaftar. Silakan masuk.';
       }
-      if (msg.contains('token') && (msg.contains('expired') || msg.contains('invalid'))) {
+
+      if (msg.contains('token') &&
+          (msg.contains('expired') ||
+              msg.contains('invalid'))) {
         return 'Kode salah atau sudah kedaluwarsa.';
       }
-      if (msg.contains('rate limit') || e.statusCode == '429') {
+
+      if (msg.contains('rate limit') ||
+          e.statusCode == '429') {
         return 'Terlalu banyak percobaan. Coba lagi beberapa saat lagi.';
       }
+
       return e.message;
     }
+
     if (e is PostgrestException) {
-      if (e.code == '23505') return 'Username atau data sudah digunakan.';
+      if (e.code == '23505') {
+        return 'Username atau data sudah digunakan.';
+      }
+
       return 'Terjadi kesalahan pada server.';
     }
+
     return 'Terjadi kesalahan. Periksa koneksi internet kamu.';
   }
 }

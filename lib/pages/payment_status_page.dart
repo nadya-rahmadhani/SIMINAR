@@ -7,12 +7,9 @@ import '../widgets/seminar_colors.dart';
 import '../utils/format.dart';
 import '../widgets/seminar_widgets.dart';
 
-/// Hasil pendaftaran: menunggu verifikasi (berbayar) atau terdaftar (gratis).
 class PaymentStatusPage extends StatelessWidget {
   const PaymentStatusPage({super.key});
 
-  /// Kembali ke beranda (route pertama). Jika [openActivity] true, lanjut
-  /// membuka halaman Aktivitas.
   void _leave(BuildContext context, {bool openActivity = false}) {
     final navigator = Navigator.of(context);
     navigator.popUntil((route) => route.isFirst);
@@ -35,7 +32,6 @@ class PaymentStatusPage extends StatelessWidget {
     final ringColor = free ? extras.successContainer : extras.warningContainer;
     final ringIconColor = free ? extras.success : extras.onWarningContainer;
 
-    // Cegah kembali ke halaman pembayaran setelah bukti terkirim.
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -78,8 +74,8 @@ class PaymentStatusPage extends StatelessWidget {
                     const SizedBox(height: 8),
                     Text(
                       free
-                          ? 'Kamu sudah terdaftar di seminar ini. Cek email dan menu Aktivitas untuk informasi selanjutnya.'
-                          : 'Penyelenggara akan memverifikasi pembayaranmu maksimal 1×24 jam. Kami akan mengirimkan notifikasi setelah selesai.',
+                          ? 'Kamu sudah terdaftar di seminar ini. Pantau informasi selanjutnya di menu Aktivitas.'
+                          : 'Pendaftaranmu baru aktif setelah penyelenggara memverifikasi bukti pembayaran. Pantau statusnya di menu Aktivitas.',
                       textAlign: TextAlign.center,
                       style: text.bodyMedium?.copyWith(
                         color: cs.onSurfaceVariant,
@@ -96,7 +92,7 @@ class PaymentStatusPage extends StatelessWidget {
                             _ReceiptRow(
                               label: 'ID Registrasi',
                               child: Text(
-                                p.registrationId ?? '-',
+                                p.registrationCode,
                                 style: text.labelLarge?.copyWith(fontWeight: FontWeight.w700),
                               ),
                             ),
@@ -112,7 +108,7 @@ class PaymentStatusPage extends StatelessWidget {
                             _ReceiptRow(
                               label: 'Status',
                               child: StatusChip(
-                                free ? 'Terdaftar' : 'Sudah Bayar',
+                                free ? 'Terdaftar' : 'Menunggu verifikasi',
                                 tone: free ? StatusTone.success : StatusTone.warning,
                               ),
                             ),

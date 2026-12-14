@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
@@ -11,6 +12,8 @@ import 'auth_page.dart';
 import 'explore_page.dart';
 import 'profile_page.dart';
 import 'seminar_detail_page.dart';
+import 'kelola seminar/kelolaseminar_homepage.dart';
+import 'notification_page.dart';
 
 /// Arahkan ke Beranda sesuai role (menghapus riwayat halaman sebelumnya).
 void goToHome(BuildContext context, String role) {
@@ -531,15 +534,18 @@ class _HomePageState extends State<_UserDashboard> {
                   color: Color(0xFF1E293B),
                   size: 22,
                 ),
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        'Anda memiliki ${data.unreadNotificationCount} notifikasi baru',
-                      ),
-                    ),
-                  );
-                },
+                onPressed: () async {
+                await Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const NotificationPage(),
+                  ),
+                );
+
+                if (mounted) {
+                  _reloadData();
+                }
+              },
               ),
               if (data.unreadNotificationCount > 0)
                 Positioned(
@@ -1523,6 +1529,13 @@ class _HomeShellState extends State<_HomeShell> {
     }
     if (_index == 4) return ProfilePage(isAdmin: widget.isAdmin, onMenu: _openMenu);
     if (!widget.isAdmin && _index == 2) return const ActivityPage();
+    if (!widget.isAdmin && _index == 1) return const ExplorePage();
+
+    // TAMBAHAN: membuka dashboard Kelola Seminar pada tab index 3.
+    if (!widget.isAdmin && _index == 3) {
+      return const KelolaSeminarHomePage();
+    }
+
     final title = _index == 0 ? (widget.isAdmin ? 'Dashboard Admin' : 'Beranda User') : _labels[_index];
     return Scaffold(
       appBar: AppBar(title: Text(title), leading: IconButton(
