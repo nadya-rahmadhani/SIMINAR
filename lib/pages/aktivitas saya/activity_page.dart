@@ -1,9 +1,12 @@
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:provider/provider.dart';
 
-import 'material_pages.dart';
+import '../../providers/seminar_provider.dart';
+import '../seminar_detail_page.dart';
 import 'review_page.dart';
+
 
 const Color primaryBlue = Color(0xFF2457E6);
 const Color darkNavy = Color(0xFF142B4D);
@@ -448,6 +451,32 @@ class SeminarCard extends StatelessWidget {
     required this.onReviewChanged,
   });
 
+  Future<void> _openSeminarDetail(BuildContext context) async {
+    final provider = context.read<SeminarProvider>();
+
+    final success = await provider.selectById(
+      seminar.seminarId.toString(),
+    );
+
+    if (!context.mounted) return;
+
+    if (!success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Gagal memuat detail seminar.'),
+        ),
+      );
+      return;
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const SeminarDetailPage(),
+      ),
+    );
+  }
+
   void _showReviewDialog(BuildContext context) {
     showDialog(
       context: context,
@@ -476,7 +505,6 @@ class SeminarCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 16),
-
                 Row(
                   children: List.generate(5, (index) {
                     return Icon(
@@ -488,9 +516,7 @@ class SeminarCard extends StatelessWidget {
                     );
                   }),
                 ),
-
                 const SizedBox(height: 12),
-
                 Text(
                   '${seminar.reviewRating ?? 0}/5',
                   style: const TextStyle(
@@ -498,9 +524,7 @@ class SeminarCard extends StatelessWidget {
                     color: darkNavy,
                   ),
                 ),
-
                 const SizedBox(height: 16),
-
                 const Text(
                   'Komentar',
                   style: TextStyle(
@@ -508,9 +532,7 @@ class SeminarCard extends StatelessWidget {
                     color: darkNavy,
                   ),
                 ),
-
                 const SizedBox(height: 6),
-
                 Text(
                   seminar.reviewText ?? '-',
                   style: const TextStyle(
@@ -518,7 +540,6 @@ class SeminarCard extends StatelessWidget {
                     height: 1.5,
                   ),
                 ),
-
                 if (seminar.reviewDate != null) ...[
                   const SizedBox(height: 16),
                   Text(
@@ -547,110 +568,86 @@ class SeminarCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isUpcoming = seminar.category == 'Mendatang';
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            height: 150,
-            width: double.infinity,
-            color: softBlue,
-            child: const Center(
-              child: Icon(
-                Icons.event,
-                size: 48,
-                color: primaryBlue,
+    return InkWell(
+      onTap: () => _openSeminarDetail(context),
+      borderRadius: BorderRadius.circular(24),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 18),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.04),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              height: 150,
+              width: double.infinity,
+              color: softBlue,
+              child: const Center(
+                child: Icon(
+                  Icons.event,
+                  size: 48,
+                  color: primaryBlue,
+                ),
               ),
             ),
-          ),
-
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isUpcoming
-                        ? const Color(0xFFCCF8F1)
-                        : softBlue,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    seminar.status.toUpperCase(),
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
                       color: isUpcoming
-                          ? const Color(0xFF008577)
-                          : primaryBlue,
+                          ? const Color(0xFFCCF8F1)
+                          : softBlue,
+                      borderRadius: BorderRadius.circular(20),
                     ),
-                  ),
-                ),
-
-                const SizedBox(height: 12),
-
-                Text(
-                  seminar.title,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: darkNavy,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-
-                const SizedBox(height: 12),
-
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.calendar_month_outlined,
-                      size: 15,
-                      color: Colors.blueGrey,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        seminar.date,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: Colors.blueGrey,
-                        ),
+                    child: Text(
+                      seminar.status.toUpperCase(),
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: isUpcoming
+                            ? const Color(0xFF008577)
+                            : primaryBlue,
                       ),
                     ),
-                  ],
-                ),
-
-                if (isUpcoming) ...[
-                  const SizedBox(height: 8),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    seminar.title,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: darkNavy,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   Row(
                     children: [
                       const Icon(
-                        Icons.location_on_outlined,
+                        Icons.calendar_month_outlined,
                         size: 15,
                         color: Colors.blueGrey,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          seminar.location,
+                          seminar.date,
                           style: const TextStyle(
                             fontSize: 11,
                             color: Colors.blueGrey,
@@ -659,136 +656,146 @@ class SeminarCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                ],
-
-                const SizedBox(height: 16),
-                const Divider(
-                  color: Color(0xFFEDF1F5),
-                  height: 1,
-                ),
-                const SizedBox(height: 12),
-
-                if (isUpcoming)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _actionButton(
-                          icon: Icons.menu_book_outlined,
-                          label: 'Materi',
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => MaterialPages(
-                                  seminarId: seminar.seminarId,
-                                  seminarTitle: seminar.title,
-                                ),
-                              ),
-                            );
-                          },
+                  if (isUpcoming) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.location_on_outlined,
+                          size: 15,
+                          color: Colors.blueGrey,
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _actionButton(
-                          icon: Icons.workspace_premium_outlined,
-                          label: 'Sertifikat',
-                          enabled: false,
-                          onTap: () {},
-                        ),
-                      ),
-                    ],
-                  )
-                else
-                  Column(
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _actionButton(
-                              icon: Icons.workspace_premium_outlined,
-                              label: 'Sertifikat',
-                              enabled: false,
-                              onTap: () {},
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            seminar.location,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Colors.blueGrey,
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _actionButton(
-                              icon: seminar.hasReview
-                                  ? Icons.visibility_outlined
-                                  : Icons.star_border,
-                              label: seminar.hasReview
-                                  ? 'Lihat Ulasan'
-                                  : 'Beri Ulasan',
-                              onTap: () {
-                                if (seminar.hasReview) {
-                                  _showReviewDialog(context);
-                                } else {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => ReviewPage(
-                                        seminarTitle: seminar.title,
-                                        registrationId:
-                                            seminar.registrationId,
-                                      ),
-                                    ),
-                                  ).then((_) {
-                                    onReviewChanged();
-                                  });
-                                }
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      if (seminar.hasReview) ...[
-                        const SizedBox(height: 12),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEAF7EF),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.check_circle,
-                                color: Color(0xFF26965B),
-                                size: 18,
-                              ),
-                              const SizedBox(width: 8),
-                              const Expanded(
-                                child: Text(
-                                  'Kamu sudah memberikan ulasan',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: Color(0xFF26965B),
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                '${seminar.reviewRating ?? 0}/5',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF26965B),
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
                           ),
                         ),
                       ],
-                    ],
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  const Divider(
+                    color: Color(0xFFEDF1F5),
+                    height: 1,
                   ),
-              ],
+                  const SizedBox(height: 12),
+
+                  if (isUpcoming)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _actionButton(
+                            icon: Icons.menu_book_outlined,
+                            label: 'Lihat Detail',
+                            onTap: () => _openSeminarDetail(context),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _actionButton(
+                            icon: Icons.workspace_premium_outlined,
+                            label: 'Sertifikat',
+                            enabled: false,
+                            onTap: () {},
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    Column(
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _actionButton(
+                                icon: Icons.workspace_premium_outlined,
+                                label: 'Sertifikat',
+                                enabled: false,
+                                onTap: () {},
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _actionButton(
+                                icon: seminar.hasReview
+                                    ? Icons.visibility_outlined
+                                    : Icons.star_border,
+                                label: seminar.hasReview
+                                    ? 'Lihat Ulasan'
+                                    : 'Beri Ulasan',
+                                onTap: () {
+                                  if (seminar.hasReview) {
+                                    _showReviewDialog(context);
+                                  } else {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => ReviewPage(
+                                          seminarTitle: seminar.title,
+                                          registrationId:
+                                              seminar.registrationId,
+                                        ),
+                                      ),
+                                    ).then((_) {
+                                      onReviewChanged();
+                                    });
+                                  }
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (seminar.hasReview) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEAF7EF),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.check_circle,
+                                  color: Color(0xFF26965B),
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 8),
+                                const Expanded(
+                                  child: Text(
+                                    'Kamu sudah memberikan ulasan',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: Color(0xFF26965B),
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '${seminar.reviewRating ?? 0}/5',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF26965B),
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

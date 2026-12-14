@@ -134,6 +134,8 @@ class Seminar {
   bool get hasQuota => quota > 0;
   int get remaining => quota - (registered ?? 0);
   bool get isFull => hasQuota && registered != null && remaining <= 0;
+  
+  int? get dbId => int.tryParse(id);
 }
 
 const _photoOne =

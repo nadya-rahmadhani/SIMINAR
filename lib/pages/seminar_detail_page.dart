@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -8,17 +9,22 @@ import '../utils/format.dart';
 import '../widgets/seminar_widgets.dart';
 import 'registration_page.dart';
 import '../widgets/seminar_layout.dart';
+import 'aktivitas saya/material_pages.dart';
 
 class SeminarDetailPage extends StatelessWidget {
   const SeminarDetailPage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final seminar = context.watch<SeminarProvider>().selected;
+    final provider = context.watch<SeminarProvider>();
+    final seminar = provider.selected;
+
     if (seminar == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Detail Seminar')),
-        body: const Center(child: Text('Seminar tidak ditemukan.')),
+        body: const Center(
+          child: Text('Seminar tidak ditemukan.'),
+        ),
       );
     }
 
@@ -80,6 +86,7 @@ class SeminarDetailPage extends StatelessWidget {
               ),
             ),
           ),
+
           SliverToBoxAdapter(
             child: Padding(
               padding: pagePadding(context, top: 20),
@@ -88,41 +95,50 @@ class SeminarDetailPage extends StatelessWidget {
                 children: [
                   StatusChip(seminar.category.toUpperCase()),
                   const SizedBox(height: 12),
+
                   Text(
                     seminar.title,
                     style: text.headlineSmall?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
                   ),
+
                   const SizedBox(height: 8),
+
                   if (seminar.reviewCount > 0)
                     Row(
-                    children: [
-                      Icon(
-                        Icons.star_rounded,
-                        size: 20,
-                        color: context.siminar.warning,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        seminar.rating.toStringAsFixed(1),
-                        style: text.labelLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
+                      children: [
+                        Icon(
+                          Icons.star_rounded,
+                          size: 20,
+                          color: context.siminar.warning,
                         ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        '(${seminar.reviewCount} ulasan)',
-                        style: text.bodySmall?.copyWith(
-                          color: cs.onSurfaceVariant,
+                        const SizedBox(width: 4),
+                        Text(
+                          seminar.rating.toStringAsFixed(1),
+                          style: text.labelLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  if (seminar.reviewCount > 0) const SizedBox(height: 16),
+                        const SizedBox(width: 6),
+                        Text(
+                          '(${seminar.reviewCount} ulasan)',
+                          style: text.bodySmall?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+
+                  if (seminar.reviewCount > 0)
+                    const SizedBox(height: 16),
+
                   _OrganizerCard(seminar: seminar),
+
                   const SizedBox(height: 16),
+
                   _InfoGrid(seminar: seminar),
+
                   if (seminar.about.isNotEmpty) ...[
                     const SizedBox(height: 24),
                     const SectionTitle('Tentang seminar'),
@@ -135,19 +151,41 @@ class SeminarDetailPage extends StatelessWidget {
                       ),
                     ),
                   ],
+
                   if (seminar.agenda.isNotEmpty) ...[
                     const SizedBox(height: 24),
                     const SectionTitle('Agenda'),
                     const SizedBox(height: 12),
-                    for (final item in seminar.agenda) _AgendaRow(item: item),
+                    for (final item in seminar.agenda)
+                      _AgendaRow(item: item),
                   ],
+
+                  const SizedBox(height: 24),
+
+                  // BAGIAN MATERI SEMINAR
+                 _MaterialsSection(
+                    seminarId: seminar.dbId,
+                    seminarTitle: seminar.title,
+                    isChecking: provider.checkingRegistration,
+                    isConfirmed: provider.myRegistration?.isConfirmed(
+                    isFree: seminar.isFree,
+                    ) ??
+                  false,
+            ),
+
                   const SizedBox(height: 8),
+
                   Center(
                     child: TextButton.icon(
                       onPressed: () => _confirmReport(context),
-                      icon: const Icon(Icons.flag_outlined, size: 18),
+                      icon: const Icon(
+                        Icons.flag_outlined,
+                        size: 18,
+                      ),
                       label: const Text('Laporkan acara ini'),
-                      style: TextButton.styleFrom(foregroundColor: cs.error),
+                      style: TextButton.styleFrom(
+                        foregroundColor: cs.error,
+                      ),
                     ),
                   ),
                 ],
@@ -156,12 +194,17 @@ class SeminarDetailPage extends StatelessWidget {
           ),
         ],
       ),
+
       bottomNavigationBar: Material(
         color: cs.surfaceContainerLowest,
         elevation: 3,
         child: SafeArea(
           child: Padding(
-            padding: pagePadding(context, top: 12, bottom: 12),
+            padding: pagePadding(
+              context,
+              top: 12,
+              bottom: 12,
+            ),
             child: Row(
               children: [
                 Column(
@@ -182,17 +225,24 @@ class SeminarDetailPage extends StatelessWidget {
                     ),
                   ],
                 ),
+
                 const Spacer(),
+
                 FilledButton(
                   onPressed: seminar.isFull
                       ? null
                       : () => Navigator.push(
                             context,
                             MaterialPageRoute<void>(
-                              builder: (_) => const RegistrationPage(),
+                              builder: (_) =>
+                                  const RegistrationPage(),
                             ),
                           ),
-                  child: Text(seminar.isFull ? 'Kuota Penuh' : 'Daftar Sekarang'),
+                  child: Text(
+                    seminar.isFull
+                        ? 'Kuota Penuh'
+                        : 'Daftar Sekarang',
+                  ),
                 ),
               ],
             ),
@@ -223,18 +273,134 @@ class SeminarDetailPage extends StatelessWidget {
         ],
       ),
     );
+
     if (ok == true && context.mounted) {
-      // TODO: simpan laporan ke Supabase (tabel laporan/moderasi).
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Laporan terkirim. Terima kasih.')),
+        const SnackBar(
+          content: Text('Laporan terkirim. Terima kasih.'),
+        ),
       );
     }
   }
 }
 
+// ======================================================
+// BAGIAN MATERI SEMINAR
+// ======================================================
+
+class _MaterialsSection extends StatelessWidget {
+  final int? seminarId;
+  final String seminarTitle;
+  final bool isChecking;
+  final bool isConfirmed;
+
+  const _MaterialsSection({
+    required this.seminarId,
+    required this.seminarTitle,
+    required this.isChecking,
+    required this.isConfirmed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionTitle('Materi Seminar'),
+        const SizedBox(height: 12),
+
+        if (isChecking)
+          const Card.outlined(
+            child: Padding(
+              padding: EdgeInsets.all(18),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                    ),
+                  ),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Text('Memeriksa akses materi...'),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else if (isConfirmed && seminarId != null)
+          Card.outlined(
+            child: ListTile(
+              leading: Icon(
+                Icons.menu_book_rounded,
+                color: cs.primary,
+              ),
+              title: const Text(
+                'Materi pembelajaran',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              subtitle: const Text(
+                'Buka materi yang disediakan penyelenggara.',
+              ),
+              trailing: const Icon(
+                Icons.arrow_forward_ios,
+                size: 16,
+              ),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => MaterialPages(
+                      seminarId: seminarId!,
+                      seminarTitle: seminarTitle,
+                    ),
+                  ),
+                );
+              },
+            ),
+          )
+        else
+          Card.outlined(
+            child: const Padding(
+              padding: EdgeInsets.all(16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.lock_outline,
+                    color: Colors.blueGrey,
+                  ),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Materi belum dapat diakses. '
+                      'Pastikan pendaftaran dan pembayaran '
+                      'kamu sudah terverifikasi.',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+// ======================================================
+// ORGANIZER CARD
+// ======================================================
+
 class _OrganizerCard extends StatefulWidget {
   final Seminar seminar;
-  const _OrganizerCard({required this.seminar});
+
+  const _OrganizerCard({
+    required this.seminar,
+  });
 
   @override
   State<_OrganizerCard> createState() => _OrganizerCardState();
@@ -247,6 +413,7 @@ class _OrganizerCardState extends State<_OrganizerCard> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
+
     return Card.outlined(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -259,7 +426,9 @@ class _OrganizerCardState extends State<_OrganizerCard> {
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: cs.secondary,
-                borderRadius: SeminarShape.radius(SeminarShape.medium),
+                borderRadius: SeminarShape.radius(
+                  SeminarShape.medium,
+                ),
               ),
               child: Text(
                 widget.seminar.organizerInitials,
@@ -269,26 +438,41 @@ class _OrganizerCardState extends State<_OrganizerCard> {
                 ),
               ),
             ),
+
             const SizedBox(width: 12),
+
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'Diselenggarakan oleh',
-                    style: text.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                    style: text.bodySmall?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
                   ),
                   Text(
                     widget.seminar.organizer,
-                    style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                    style: text.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ],
               ),
             ),
+
             FilledButton.tonal(
-              style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
-              onPressed: () => setState(() => _following = !_following),
-              child: Text(_following ? 'Diikuti' : 'Ikuti'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(64, 48),
+              ),
+              onPressed: () {
+                setState(() {
+                  _following = !_following;
+                });
+              },
+              child: Text(
+                _following ? 'Diikuti' : 'Ikuti',
+              ),
             ),
           ],
         ),
@@ -297,9 +481,16 @@ class _OrganizerCardState extends State<_OrganizerCard> {
   }
 }
 
+// ======================================================
+// INFO GRID
+// ======================================================
+
 class _InfoGrid extends StatelessWidget {
   final Seminar seminar;
-  const _InfoGrid({required this.seminar});
+
+  const _InfoGrid({
+    required this.seminar,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -337,11 +528,16 @@ class _InfoGrid extends StatelessWidget {
       builder: (context, constraints) {
         const gap = 12.0;
         final width = (constraints.maxWidth - gap) / 2;
+
         return Wrap(
           spacing: gap,
           runSpacing: gap,
           children: [
-            for (final tile in items) SizedBox(width: width, child: tile),
+            for (final tile in items)
+              SizedBox(
+                width: width,
+                child: tile,
+              ),
           ],
         );
       },
@@ -349,10 +545,15 @@ class _InfoGrid extends StatelessWidget {
   }
 }
 
+// ======================================================
+// INFO TILE
+// ======================================================
+
 class _InfoTile extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
+
   const _InfoTile({
     required this.icon,
     required this.title,
@@ -363,6 +564,7 @@ class _InfoTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
+
     return Card.outlined(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -375,20 +577,33 @@ class _InfoTile extends StatelessWidget {
               height: 36,
               decoration: BoxDecoration(
                 color: cs.primaryContainer,
-                borderRadius: SeminarShape.radius(SeminarShape.medium),
+                borderRadius: SeminarShape.radius(
+                  SeminarShape.medium,
+                ),
               ),
-              child: Icon(icon, size: 20, color: cs.onPrimaryContainer),
+              child: Icon(
+                icon,
+                size: 20,
+                color: cs.onPrimaryContainer,
+              ),
             ),
+
             const SizedBox(height: 10),
+
             Text(
               title,
-              style: text.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+              style: text.labelLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
             ),
+
             if (subtitle.isNotEmpty) ...[
               const SizedBox(height: 2),
               Text(
                 subtitle,
-                style: text.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                style: text.bodySmall?.copyWith(
+                  color: cs.onSurfaceVariant,
+                ),
               ),
             ],
           ],
@@ -398,14 +613,22 @@ class _InfoTile extends StatelessWidget {
   }
 }
 
+// ======================================================
+// AGENDA ROW
+// ======================================================
+
 class _AgendaRow extends StatelessWidget {
   final AgendaItem item;
-  const _AgendaRow({required this.item});
+
+  const _AgendaRow({
+    required this.item,
+  });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
@@ -422,18 +645,24 @@ class _AgendaRow extends StatelessWidget {
               ),
             ),
           ),
+
           const SizedBox(width: 12),
+
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   item.time,
-                  style: text.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+                  style: text.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 Text(
                   item.title,
-                  style: text.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+                  style: text.bodyMedium?.copyWith(
+                    color: cs.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),

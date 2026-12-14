@@ -1,5 +1,5 @@
 import 'dart:math';
-
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show DateTimeRange;
 
@@ -41,6 +41,29 @@ enum SortOption {
 
   final String label;
   const SortOption(this.label);
+}
+
+/// Informasi pendaftaran pengguna pada seminar yang sedang dipilih.
+class RegistrationAccess {
+  final int registrationId;
+  final String registrationStatus;
+  final String paymentStatus;
+
+  const RegistrationAccess({
+    required this.registrationId,
+    required this.registrationStatus,
+    required this.paymentStatus,
+  });
+
+  /// Seminar gratis dapat diakses setelah terdaftar.
+  /// Seminar berbayar hanya dapat diakses setelah pembayaran berstatus paid.
+  bool isConfirmed({required bool isFree}) {
+    if (registrationStatus != 'registered') return false;
+    if (isFree) {
+      return paymentStatus == 'unpaid' || paymentStatus == 'paid';
+    }
+    return paymentStatus == 'paid';
+  }
 }
 
 /// State aplikasi untuk alur: Jelajahi -> Detail -> Pendaftaran -> Pembayaran.
@@ -249,10 +272,20 @@ class SeminarProvider extends ChangeNotifier {
   Seminar? _selected;
   Seminar? get selected => _selected;
 
+  bool _checkingRegistration = false;
+  bool get checkingRegistration => _checkingRegistration;
+
+  RegistrationAccess? _myRegistration;
+  RegistrationAccess? get myRegistration => _myRegistration;
+
   void select(Seminar seminar) {
     _selected = seminar;
     _resetRegistration();
+    _myRegistration = null;
+    _checkingRegistration = true;
     notifyListeners();
+
+    checkMyRegistration();
   }
 
   /// Pilih seminar berdasarkan id (dipakai dari beranda). Mengembalikan
@@ -279,12 +312,69 @@ class SeminarProvider extends ChangeNotifier {
     return true;
   }
 
+  /// Memeriksa pendaftaran pengguna yang sedang login untuk seminar terpilih.
+  Future<void> checkMyRegistration() async {
+    final seminar = _selected;
+    final user = Supabase.instance.client.auth.currentUser;
+
+    _myRegistration = null;
+
+    if (seminar == null || seminar.dbId == null || user == null) {
+      _checkingRegistration = false;
+      notifyListeners();
+      return;
+    }
+
+    final requestedSeminarId = seminar.dbId!;
+    _checkingRegistration = true;
+    notifyListeners();
+
+    try {
+      final response = await Supabase.instance.client
+          .from('registrations')
+          .select(
+            'registration_id, registration_status, payment_status',
+          )
+          .eq('user_id', user.id)
+          .eq('seminar_id', requestedSeminarId)
+          .maybeSingle();
+
+      // Hindari hasil query lama menimpa status seminar yang baru dipilih.
+      if (_selected?.dbId != requestedSeminarId) return;
+
+      if (response != null) {
+        _myRegistration = RegistrationAccess(
+          registrationId:
+              int.tryParse(response['registration_id'].toString()) ?? 0,
+          registrationStatus:
+              response['registration_status']?.toString() ?? '',
+          paymentStatus:
+              response['payment_status']?.toString() ?? '',
+        );
+      } else {
+        _myRegistration = null;
+      }
+    } catch (e) {
+      debugPrint('Gagal memeriksa pendaftaran seminar: $e');
+      if (_selected?.dbId == requestedSeminarId) {
+        _myRegistration = null;
+      }
+    } finally {
+      if (_selected?.dbId == requestedSeminarId) {
+        _checkingRegistration = false;
+        notifyListeners();
+      }
+    }
+  }
+
   void _resetRegistration() {
     _agreed = false;
     _proofName = null;
     _proofSize = null;
     _registrationId = null;
     _submitting = false;
+    _myRegistration = null;
+    _checkingRegistration = false;
   }
 
   // ------------------------------------------------------- Pendaftaran
