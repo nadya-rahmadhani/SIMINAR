@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
 import '../services/home_service.dart';
@@ -6,9 +6,9 @@ import '../widgets/auth_widgets.dart';
 import 'auth_page.dart';
 import 'explore_page.dart';
 import 'profile_page.dart';
-import 'seminar_detail_page.dart';
 import 'kelola seminar/kelolaseminar_homepage.dart';
 import 'notification_page.dart';
+import 'aktivitas saya/activity_page.dart' hide primaryBlue;
 import 'admin_moderation_page.dart';
 import 'admin_dashboard_page.dart';
 import 'admin_users_page.dart';
@@ -37,24 +37,35 @@ Future<void> _logout(BuildContext context) async {
 }
 
 // ============================================================================
+// SHELL UTAMA USER (5 TAB: BERANDA, JELAJAH, AKTIVITAS, KELOLA, PROFIL)
+// ============================================================================
+class HomePage extends StatelessWidget {
+  const HomePage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const _HomeShell(isAdmin: false);
+  }
+}
+
+// ============================================================================
 // BERANDA USER (PESERTA & ORGANIZER)
 // ============================================================================
-class HomePage extends StatefulWidget {
+class _UserDashboard extends StatefulWidget {
   final Function(int tabIndex, {String? initialCategory, String? initialSearch})?
       onNavigateTab;
   final Function(SeminarModel seminar)? onOpenSeminarDetail;
 
-  const HomePage({
-    super.key,
+  const _UserDashboard({
     this.onNavigateTab,
     this.onOpenSeminarDetail,
   });
 
   @override
-  State<HomePage> createState() => _HomePageState();
+  State<_UserDashboard> createState() => _UserDashboardState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _UserDashboardState extends State<_UserDashboard> {
   final HomeService _homeService = HomeService();
   final TextEditingController _searchController = TextEditingController();
 
@@ -63,7 +74,6 @@ class _HomePageState extends State<HomePage> {
   bool _isInitialLoading = true;
   bool _isFilteringSeminars = false;
   String? _selectedCategory;
-  int _currentBottomIndex = 0;
 
   @override
   void initState() {
@@ -113,7 +123,6 @@ class _HomePageState extends State<HomePage> {
       MaterialPageRoute(builder: (_) => const ExplorePage()),
     ).then((_) {
       if (mounted) {
-        setState(() => _currentBottomIndex = 0);
         _loadFullDashboard();
       }
     });
@@ -175,114 +184,6 @@ class _HomePageState extends State<HomePage> {
       }
     }
     return 'Rp$buffer';
-  }
-
-  void _showNotificationsSheet(List<HomeNotificationItem> items) {
-    if (items.any((n) => !n.isRead)) {
-      _homeService.markNotificationsAsRead().then((_) => _loadFullDashboard());
-    }
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFCBD5E1),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Notifikasi',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF0F172A),
-                ),
-              ),
-              const SizedBox(height: 12),
-              if (items.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 28),
-                  child: Center(
-                    child: Text(
-                      'Belum ada notifikasi untuk saat ini.',
-                      style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-                    ),
-                  ),
-                )
-              else
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 340),
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: items.length,
-                    separatorBuilder: (_, _) =>
-                        const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                    itemBuilder: (_, index) {
-                      final notif = items[index];
-                      return ListTile(
-                        contentPadding: const EdgeInsets.symmetric(vertical: 4),
-                        leading: Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: notif.isRead
-                                ? const Color(0xFFF1F5F9)
-                                : const Color(0xFFEFF6FF),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Icon(
-                            Icons.notifications_outlined,
-                            size: 19,
-                            color: notif.isRead
-                                ? const Color(0xFF64748B)
-                                : const Color(0xFF004AC6),
-                          ),
-                        ),
-                        title: Text(
-                          notif.title,
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: notif.isRead
-                                ? FontWeight.w600
-                                : FontWeight.w700,
-                            color: const Color(0xFF0F172A),
-                          ),
-                        ),
-                        subtitle: Text(
-                          notif.message,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFF64748B),
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      );
-                    },
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
   void _showSeminarQuickPreview(SeminarModel seminar) {
@@ -485,9 +386,7 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       ),
-    ).then((_) {
-      if (mounted) setState(() => _currentBottomIndex = 0);
-    });
+    );
   }
 
   @override
@@ -535,7 +434,6 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
       ),
-      bottomNavigationBar: _buildBottomNavBar(data.fullName),
     );
   }
 
@@ -598,19 +496,17 @@ class _HomePageState extends State<HomePage> {
                   color: Color(0xFF1E293B),
                   size: 22,
                 ),
-                onPressed: () => _showNotificationsSheet(data.notifications),
                 onPressed: () async {
-                await Navigator.push<void>(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const NotificationPage(),
-                  ),
-                );
-
-                if (mounted) {
-                  _reloadData();
-                }
-              },
+                  await Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const NotificationPage(),
+                    ),
+                  );
+                  if (mounted) {
+                    _loadFullDashboard();
+                  }
+                },
               ),
               if (data.unreadNotificationCount > 0)
                 Positioned(
@@ -633,7 +529,6 @@ class _HomePageState extends State<HomePage> {
         GestureDetector(
           onTap: () {
             if (widget.onNavigateTab != null) {
-              setState(() => _currentBottomIndex = 4);
               widget.onNavigateTab!(4);
             } else {
               _showAccountQuickMenu(data.fullName);
@@ -1452,136 +1347,26 @@ class _HomePageState extends State<HomePage> {
       ],
     );
   }
-
-  // 8. BOTTOM NAVIGATION BAR
-  Widget _buildBottomNavBar(String userFullName) {
-    final navItems = [
-      {
-        'label': 'Beranda',
-        'icon': Icons.home_outlined,
-        'activeIcon': Icons.home_rounded,
-      },
-      {
-        'label': 'Jelajahi',
-        'icon': Icons.search_rounded,
-        'activeIcon': Icons.search_rounded,
-      },
-      {
-        'label': 'Aktivitas',
-        'icon': Icons.confirmation_number_outlined,
-        'activeIcon': Icons.confirmation_number_rounded,
-      },
-      {
-        'label': 'Kelola',
-        'icon': Icons.grid_view_outlined,
-        'activeIcon': Icons.grid_view_rounded,
-      },
-      {
-        'label': 'Profil',
-        'icon': Icons.person_outline_rounded,
-        'activeIcon': Icons.person_rounded,
-      },
-    ];
-
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: Color(0xFFE2E8F0), width: 1)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 62,
-          child: Row(
-            children: List.generate(navItems.length, (index) {
-              final item = navItems[index];
-              final isActive = _currentBottomIndex == index;
-
-              return Expanded(
-                child: InkWell(
-                  onTap: () {
-                    if (index == 0) {
-                      setState(() => _currentBottomIndex = 0);
-                      return;
-                    }
-                    if (index == 1) {
-                      setState(() => _currentBottomIndex = 1);
-                      _openExplorePage();
-                      return;
-                    }
-                    if (widget.onNavigateTab != null) {
-                      setState(() => _currentBottomIndex = index);
-                      widget.onNavigateTab!(index);
-                      return;
-                    }
-                    if (index == 2) {
-                      _showPendingFeatureNotice('Aktivitas Saya');
-                    } else if (index == 3) {
-                      _showPendingFeatureNotice('Kelola Seminar');
-                    } else if (index == 4) {
-                      setState(() => _currentBottomIndex = 4);
-                      _showAccountQuickMenu(userFullName);
-                    }
-                  },
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        width: isActive ? 22 : 0,
-                        height: 2.5,
-                        margin: const EdgeInsets.only(bottom: 5),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF004AC6),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                      Icon(
-                        isActive
-                            ? item['activeIcon'] as IconData
-                            : item['icon'] as IconData,
-                        size: 22,
-                        color: isActive
-                            ? const Color(0xFF004AC6)
-                            : const Color(0xFF94A3B8),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        item['label'] as String,
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight:
-                              isActive ? FontWeight.w700 : FontWeight.w500,
-                          color: isActive
-                              ? const Color(0xFF004AC6)
-                              : const Color(0xFF94A3B8),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 // ============================================================================
-// BERANDA ADMIN (DIPERTAHANKAN UNTUK AUTH GATE & ROLE ADMIN)
+// BERANDA ADMIN & NAVIGASI SHELL TERPADU
 // ============================================================================
 class AdminHomePage extends StatelessWidget {
   const AdminHomePage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return _PlaceholderHome(
-      title: 'Dashboard Admin',
-      onLogout: () => _logout(context),
-    );
+    return const _HomeShell(isAdmin: true);
   }
+}
+
+class _HomeShell extends StatefulWidget {
+  final bool isAdmin;
+  const _HomeShell({this.isAdmin = false});
+
+  @override
+  State<_HomeShell> createState() => _HomeShellState();
 }
 
 class _HomeShellState extends State<_HomeShell> {
@@ -1589,10 +1374,20 @@ class _HomeShellState extends State<_HomeShell> {
   int _index = 0;
   static const _userLabels = ['Beranda', 'Jelajah', 'Aktivitas', 'Kelola', 'Profil'];
   static const _adminLabels = ['Dashboard', 'Pengguna', 'Acara', 'Moderasi', 'Profil'];
-  static const _userIcons = [Icons.home_outlined, Icons.search, Icons.confirmation_number_outlined,
-    Icons.grid_view_outlined, Icons.person_outline];
-  static const _adminIcons = [Icons.bar_chart, Icons.people_outline, Icons.calendar_today_outlined,
-    Icons.verified_user_outlined, Icons.person_outline];
+  static const _userIcons = [
+    Icons.home_outlined,
+    Icons.search,
+    Icons.confirmation_number_outlined,
+    Icons.grid_view_outlined,
+    Icons.person_outline,
+  ];
+  static const _adminIcons = [
+    Icons.bar_chart,
+    Icons.people_outline,
+    Icons.calendar_today_outlined,
+    Icons.verified_user_outlined,
+    Icons.person_outline,
+  ];
 
   List<String> get _labels => widget.isAdmin ? _adminLabels : _userLabels;
   List<IconData> get _icons => widget.isAdmin ? _adminIcons : _userIcons;
@@ -1649,26 +1444,46 @@ class _HomeShellState extends State<_HomeShell> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    key: _scaffold,
-    drawer: Drawer(child: SafeArea(child: ListView(children: [
-      const Padding(padding: EdgeInsets.all(20), child: Text('SIMINAR',
-          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold))),
-      for (var i = 0; i < _labels.length; i++)
-        ListTile(leading: Icon(_icons[i]), title: Text(_labels[i]), selected: _index == i,
-            onTap: () { Navigator.pop(context); _select(i); }),
-    ]))),
-    body: _page(),
-    bottomNavigationBar: BottomNavigationBar(
-      currentIndex: _index,
-      onTap: _select,
-      type: BottomNavigationBarType.fixed,
-      backgroundColor: Colors.white,
-      selectedItemColor: primaryBlue,
-      unselectedItemColor: const Color(0xFF94A3B8),
-      selectedFontSize: 11,
-      unselectedFontSize: 11,
-      items: [for (var i = 0; i < _labels.length; i++)
-        BottomNavigationBarItem(icon: Icon(_icons[i]), label: _labels[i])],
-    ),
-  );
+        key: _scaffold,
+        drawer: Drawer(
+          child: SafeArea(
+            child: ListView(
+              children: [
+                const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: Text(
+                    'SIMINAR',
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                for (var i = 0; i < _labels.length; i++)
+                  ListTile(
+                    leading: Icon(_icons[i]),
+                    title: Text(_labels[i]),
+                    selected: _index == i,
+                    onTap: () {
+                      Navigator.pop(context);
+                      _select(i);
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
+        body: _page(),
+        bottomNavigationBar: BottomNavigationBar(
+          currentIndex: _index,
+          onTap: _select,
+          type: BottomNavigationBarType.fixed,
+          backgroundColor: Colors.white,
+          selectedItemColor: primaryBlue,
+          unselectedItemColor: const Color(0xFF94A3B8),
+          selectedFontSize: 11,
+          unselectedFontSize: 11,
+          items: [
+            for (var i = 0; i < _labels.length; i++)
+              BottomNavigationBarItem(icon: Icon(_icons[i]), label: _labels[i]),
+          ],
+        ),
+      );
 }
