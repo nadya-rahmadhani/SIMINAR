@@ -235,31 +235,52 @@ class OrganizerPesertaService {
   // =====================================================
 
   // Simpan absensi melalui RPC yang memvalidasi pemilik seminar.
-  Future<String> updateAttendance({
-    required int registrationId,
-    required int seminarId,
-    required String attendanceStatus,
-  }) async {
-    if (registrationId <= 0 || seminarId <= 0) {
-      throw ArgumentError('ID pendaftaran atau seminar tidak valid.');
-    }
-    if (!{'attended', 'absent'}.contains(attendanceStatus)) {
-      throw ArgumentError('Status kehadiran tidak valid.');
-    }
-
-    final result = await _client.rpc(
-      'organizer_set_attendance',
-      params: {
-        'p_registration_id': registrationId,
-        'p_seminar_id': seminarId,
-        'p_attendance_status': attendanceStatus,
-      },
-    );
-    if (result != attendanceStatus) {
-      throw StateError('Status kehadiran gagal disimpan.');
-    }
-    return attendanceStatus;
+  
+Future<String> updateAttendance({
+  required int registrationId,
+  required int seminarId,
+  required String attendanceStatus,
+}) async {
+  if (registrationId <= 0 || seminarId <= 0) {
+    throw ArgumentError('ID pendaftaran atau seminar tidak valid.');
   }
+
+  if (!{'attended', 'absent'}.contains(attendanceStatus)) {
+    throw ArgumentError('Status kehadiran tidak valid.');
+  }
+
+  final result = await _client.rpc(
+    'organizer_set_attendance',
+    params: {
+      'p_registration_id': registrationId,
+      'p_seminar_id': seminarId,
+      'p_attendance_status': attendanceStatus,
+    },
+  );
+
+  if (result != attendanceStatus) {
+    throw StateError('Status kehadiran gagal disimpan.');
+  }
+
+  // Buat sertifikat otomatis setelah peserta dinyatakan hadir.
+  if (attendanceStatus == 'attended') {
+    try {
+      await _client.functions.invoke(
+        'generate-certificate',
+        body: {
+          'registration_id': registrationId,
+          'seminar_id': seminarId,
+        },
+      );
+    } catch (e) {
+      throw Exception(
+        'Absensi berhasil disimpan, tetapi sertifikat gagal dibuat: $e',
+      );
+    }
+  }
+
+  return attendanceStatus;
+}
 
   static bool isPresent(Map<String, dynamic> participant) {
     final status = participant['attendance_status']
