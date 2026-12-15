@@ -7,6 +7,7 @@ import 'peserta_page.dart';
 import 'verifikasi_pembayaran_page.dart';
 import 'materi_seminar_page.dart';
 import 'sertificate_seminar_page.dart';
+import 'review_list_page.dart';
 
 class KelolaSeminarHomePage extends StatefulWidget {
   const KelolaSeminarHomePage({super.key});
@@ -246,8 +247,16 @@ class _KelolaSeminarHomePageState extends State<KelolaSeminarHomePage> {
     );
   }
 
-  // NAVIGASI ULASAN
-  void _openReviews() => _showComingSoon('Ulasan');
+  
+ // NAVIGASI ULASAN
+void _openReviews() {
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (context) => const ReviewListPage(),
+    ),
+  );
+}
 
   // =====================================================
   // DATA HELPERS
