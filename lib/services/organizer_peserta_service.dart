@@ -234,6 +234,33 @@ class OrganizerPesertaService {
   // 4. KLASIFIKASI KEHADIRAN
   // =====================================================
 
+  // Simpan absensi melalui RPC yang memvalidasi pemilik seminar.
+  Future<String> updateAttendance({
+    required int registrationId,
+    required int seminarId,
+    required String attendanceStatus,
+  }) async {
+    if (registrationId <= 0 || seminarId <= 0) {
+      throw ArgumentError('ID pendaftaran atau seminar tidak valid.');
+    }
+    if (!{'attended', 'absent'}.contains(attendanceStatus)) {
+      throw ArgumentError('Status kehadiran tidak valid.');
+    }
+
+    final result = await _client.rpc(
+      'organizer_set_attendance',
+      params: {
+        'p_registration_id': registrationId,
+        'p_seminar_id': seminarId,
+        'p_attendance_status': attendanceStatus,
+      },
+    );
+    if (result != attendanceStatus) {
+      throw StateError('Status kehadiran gagal disimpan.');
+    }
+    return attendanceStatus;
+  }
+
   static bool isPresent(Map<String, dynamic> participant) {
     final status = participant['attendance_status']
             ?.toString()
@@ -261,7 +288,7 @@ class OrganizerPesertaService {
 
     if (status == 'not_checked') return 'Belum dicek';
 
-    if (status == 'absent') return 'Tidak hadir';
+    if (status == 'absent') return 'Alfa';
 
     return status.isEmpty ? 'Belum dicek' : status;
   }

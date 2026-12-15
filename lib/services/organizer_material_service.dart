@@ -255,267 +255,55 @@ class OrganizerMaterialService {
   }
 
   // =====================================================
-  // 8. AMBIL PESERTA + STATUS SERTIFIKAT
+  // 8. DAFTAR SERTIFIKAT YANG SUDAH DITERBITKAN
   // =====================================================
 
-  Future<List<Map<String, dynamic>>> getParticipantsWithCertificates(
-    int seminarId,
-  ) async {
-    final participants = await _pesertaService.getParticipants(seminarId);
-
-    if (participants.isEmpty) return [];
-
-    final eligibleParticipants = participants.where(_isCertificateEligible);
-
-    final registrationIds = eligibleParticipants
-        .map((participant) => _toInt(participant['registration_id']))
-        .whereType<int>()
-        .toList();
-
-    final certificatesByRegistration = <int, Map<String, dynamic>>{};
-
-    if (registrationIds.isNotEmpty) {
-      final response = await _client
-          .from('certificates')
-          .select('''
-            certificate_id,
-            registration_id,
-            certificate_number,
-            certificate_url,
-            issued_at
-          ''')
-          .inFilter('registration_id', registrationIds);
-
-      for (final certificate in List<Map<String, dynamic>>.from(response)) {
-        final id = _toInt(certificate['registration_id']);
-
-        if (id != null) {
-          certificatesByRegistration[id] = certificate;
-        }
-      }
-    }
-
-    return participants.map((participant) {
-      final registrationId = _toInt(participant['registration_id']);
-
-      return {
-        ...participant,
-        'certificate': registrationId == null
-            ? null
-            : certificatesByRegistration[registrationId],
-        'certificate_eligible': _isCertificateEligible(participant),
-      };
-    }).toList();
-  }
-
-  // =====================================================
-  // 9. VALIDASI PESERTA SERTIFIKAT
-  // =====================================================
-
-  bool _isCertificateEligible(Map<String, dynamic> participant) {
-    final registrationStatus = participant['registration_status']
-        ?.toString()
-        .toLowerCase();
-
-    final paymentStatus = participant['payment_status']
-        ?.toString()
-        .toLowerCase();
-
-    // Seminar gratis otomatis paid.
-    return registrationStatus == 'registered' && paymentStatus == 'paid';
-  }
-
-  Future<void> _ensureEligibleRegistration({
-    required int seminarId,
-    required int registrationId,
-  }) async {
-    final participants = await _pesertaService.getParticipants(seminarId);
-
-    Map<String, dynamic>? selectedParticipant;
-
-    for (final participant in participants) {
-      if (_toInt(participant['registration_id']) == registrationId) {
-        selectedParticipant = participant;
-        break;
-      }
-    }
-
-    if (selectedParticipant == null ||
-        !_isCertificateEligible(selectedParticipant)) {
-      throw Exception('Peserta belum memenuhi syarat menerima sertifikat.');
-    }
-  }
-
-  // =====================================================
-  // 10. UPLOAD SERTIFIKAT PESERTA
-  // =====================================================
-
-  Future<void> uploadCertificate({
-    required int seminarId,
-    required int registrationId,
-    required String fileName,
-    required Uint8List bytes,
-    Map<String, dynamic>? existingCertificate,
-  }) async {
-    final uid = _requireUserId();
-
-    if (!fileName.toLowerCase().endsWith('.pdf')) {
-      throw Exception('Sertifikat harus menggunakan PDF.');
-    }
-
-    if (bytes.isEmpty) {
-      throw Exception('File sertifikat kosong.');
-    }
-
-    if (bytes.length > maxFileSize) {
-      throw Exception('Ukuran sertifikat maksimal 20 MB.');
-    }
-
+  Future<List<Map<String, dynamic>>> getIssuedCertificates(int seminarId) async {
     await _ensureOwnSeminar(seminarId);
 
-    await _ensureEligibleRegistration(
-      seminarId: seminarId,
-      registrationId: registrationId,
+    final registrations = List<Map<String, dynamic>>.from(
+      await _client.from('registrations')
+          .select('registration_id, user_id')
+          .eq('seminar_id', seminarId),
     );
+    final registrationIds = registrations
+        .map((row) => _toInt(row['registration_id']))
+        .whereType<int>()
+        .toList();
+    if (registrationIds.isEmpty) return [];
 
-    final safeName = _safeFileName(fileName);
+    final certificates = List<Map<String, dynamic>>.from(
+      await _client.from('certificates')
+          .select('certificate_id, registration_id, certificate_number, certificate_url, issued_at')
+          .inFilter('registration_id', registrationIds)
+          .order('issued_at', ascending: false),
+    ).where((row) => (row['certificate_url']?.toString().trim() ?? '').isNotEmpty).toList();
+    if (certificates.isEmpty) return [];
 
-    final prefix = '$uid/$seminarId/$registrationId/';
+    final registrationsById = {
+      for (final row in registrations) _toInt(row['registration_id']): row,
+    };
+    final userIds = certificates
+        .map((row) => registrationsById[_toInt(row['registration_id'])]?['user_id']?.toString())
+        .whereType<String>()
+        .toSet()
+        .toList();
+    final users = userIds.isEmpty ? <Map<String, dynamic>>[] :
+        List<Map<String, dynamic>>.from(
+          await _client.from('users').select('user_id, full_name, email')
+              .inFilter('user_id', userIds),
+        );
+    final usersById = {for (final row in users) row['user_id'].toString(): row};
 
-    final oldPath = existingCertificate == null
-        ? null
-        : _storageObjectPath(
-            existingCertificate['certificate_url'].toString(),
-            certificateBucket,
-          );
-
-    final canReusePath = oldPath != null && oldPath.startsWith(prefix);
-
-    final path = canReusePath
-        ? oldPath
-        : '$prefix${DateTime.now().millisecondsSinceEpoch}_$safeName';
-
-    final certificateId = existingCertificate == null
-        ? null
-        : _toInt(existingCertificate['certificate_id']);
-
-    // Sertifikat baru: buat record terlebih dahulu.
-    if (existingCertificate == null) {
-      final certificateNumber =
-          'SIM-$seminarId-$registrationId-'
-          '${DateTime.now().millisecondsSinceEpoch}';
-
-      final inserted = await _client
-          .from('certificates')
-          .insert({
-            'registration_id': registrationId,
-            'certificate_number': certificateNumber,
-            'certificate_url': path,
-          })
-          .select('certificate_id')
-          .single();
-
-      final newId = _toInt(inserted['certificate_id']);
-
-      try {
-        await _client.storage
-            .from(certificateBucket)
-            .uploadBinary(
-              path,
-              bytes,
-              fileOptions: const FileOptions(contentType: 'application/pdf'),
-            );
-      } catch (_) {
-        try {
-          await _client.storage.from(certificateBucket).remove([path]);
-        } catch (_) {}
-
-        if (newId != null) {
-          try {
-            await _client
-                .from('certificates')
-                .delete()
-                .eq('certificate_id', newId);
-          } catch (_) {}
-        }
-
-        rethrow;
-      }
-
-      return;
-    }
-
-    if (certificateId == null) {
-      throw Exception('ID sertifikat tidak valid.');
-    }
-
-    // Sertifikat lama: gunakan path yang sama jika
-    // memungkinkan agar tidak meninggalkan file duplikat.
-    if (canReusePath) {
-      await _client.storage
-          .from(certificateBucket)
-          .uploadBinary(
-            path,
-            bytes,
-            fileOptions: const FileOptions(
-              contentType: 'application/pdf',
-              upsert: true,
-            ),
-          );
-
-      return;
-    }
-
-    // Jika path lama bukan milik struktur baru,
-    // pindahkan referensi record ke path baru.
-    await _client
-        .from('certificates')
-        .update({'certificate_url': path})
-        .eq('certificate_id', certificateId);
-
-    try {
-      await _client.storage
-          .from(certificateBucket)
-          .uploadBinary(
-            path,
-            bytes,
-            fileOptions: const FileOptions(contentType: 'application/pdf'),
-          );
-    } catch (_) {
-      // Kembalikan referensi lama jika upload gagal.
-      await _client
-          .from('certificates')
-          .update({'certificate_url': oldPath})
-          .eq('certificate_id', certificateId);
-
-      rethrow;
-    }
-  }
-
-  // =====================================================
-  // 11. HAPUS SERTIFIKAT
-  // =====================================================
-
-  Future<void> deleteCertificate(Map<String, dynamic> certificate) async {
-    final certificateId = _toInt(certificate['certificate_id']);
-
-    if (certificateId == null) {
-      throw Exception('ID sertifikat tidak valid.');
-    }
-
-    final fileUrl = certificate['certificate_url']?.toString() ?? '';
-
-    if (fileUrl.isNotEmpty) {
-      final path = _storageObjectPath(fileUrl, certificateBucket);
-
-      // Hapus file saat record sertifikat masih tersedia.
-      await _client.storage.from(certificateBucket).remove([path]);
-    }
-
-    await _client
-        .from('certificates')
-        .delete()
-        .eq('certificate_id', certificateId);
+    return certificates.map((certificate) {
+      final registration = registrationsById[_toInt(certificate['registration_id'])];
+      final user = usersById[registration?['user_id']?.toString()];
+      return <String, dynamic>{
+        ...certificate,
+        'participant_name': user?['full_name'] ?? 'Nama tidak tersedia',
+        'participant_email': user?['email'] ?? '-',
+      };
+    }).toList();
   }
 
   // =====================================================

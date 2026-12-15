@@ -20,21 +20,17 @@ class _KelolaMateriPageState extends State<KelolaMateriPage> {
 
   List<Map<String, dynamic>> _seminars = [];
   List<Map<String, dynamic>> _materials = [];
-  List<Map<String, dynamic>> _participants = [];
 
   int? _selectedSeminarId;
 
   bool _isLoadingSeminars = true;
   bool _isLoadingMaterials = false;
-  bool _isLoadingParticipants = false;
   bool _isUploadingMaterial = false;
 
   String? _seminarError;
   String? _materialError;
-  String? _participantError;
 
   final Set<int> _busyMaterials = {};
-  final Set<int> _busyParticipants = {};
 
   @override
   void initState() {
@@ -49,20 +45,6 @@ class _KelolaMateriPageState extends State<KelolaMateriPage> {
   int? _toInt(dynamic value) {
     if (value is num) return value.toInt();
     return int.tryParse(value?.toString() ?? '');
-  }
-
-  Map<String, dynamic>? _getCertificate(Map<String, dynamic> participant) {
-    final value = participant['certificate'];
-
-    if (value is Map<String, dynamic>) {
-      return value;
-    }
-
-    if (value is Map) {
-      return Map<String, dynamic>.from(value);
-    }
-
-    return null;
   }
 
   void _showMessage(String message) {
@@ -134,16 +116,11 @@ class _KelolaMateriPageState extends State<KelolaMateriPage> {
       });
 
       if (selectedId != null) {
-        await Future.wait([
-          _loadMaterials(selectedId),
-          _loadParticipants(selectedId),
-        ]);
+        await _loadMaterials(selectedId);
       } else {
         setState(() {
           _materials = [];
-          _participants = [];
           _isLoadingMaterials = false;
-          _isLoadingParticipants = false;
         });
       }
     } catch (error) {
@@ -189,41 +166,6 @@ class _KelolaMateriPageState extends State<KelolaMateriPage> {
   }
 
   // =====================================================
-  // LOAD PARTICIPANTS + CERTIFICATES
-  // =====================================================
-
-  Future<void> _loadParticipants(
-    int seminarId, {
-    bool showLoading = true,
-  }) async {
-    if (showLoading && mounted) {
-      setState(() {
-        _isLoadingParticipants = true;
-        _participantError = null;
-      });
-    }
-
-    try {
-      final data = await _service.getParticipantsWithCertificates(seminarId);
-
-      if (!mounted || _selectedSeminarId != seminarId) return;
-
-      setState(() {
-        _participants = data;
-        _isLoadingParticipants = false;
-        _participantError = null;
-      });
-    } catch (error) {
-      if (!mounted || _selectedSeminarId != seminarId) return;
-
-      setState(() {
-        _participantError = error.toString();
-        _isLoadingParticipants = false;
-      });
-    }
-  }
-
-  // =====================================================
   // PILIH SEMINAR
   // =====================================================
 
@@ -234,16 +176,11 @@ class _KelolaMateriPageState extends State<KelolaMateriPage> {
       _selectedSeminarId = seminarId;
 
       _materials = [];
-      _participants = [];
 
       _materialError = null;
-      _participantError = null;
     });
 
-    await Future.wait([
-      _loadMaterials(seminarId),
-      _loadParticipants(seminarId),
-    ]);
+    await _loadMaterials(seminarId);
   }
 
   // =====================================================
@@ -601,165 +538,6 @@ class _KelolaMateriPageState extends State<KelolaMateriPage> {
   }
 
   // =====================================================
-  // UPLOAD / GANTI SERTIFIKAT
-  // =====================================================
-
-  Future<void> _uploadCertificate(Map<String, dynamic> participant) async {
-    final registrationId = _toInt(participant['registration_id']);
-
-    final seminarId = _selectedSeminarId;
-
-    if (registrationId == null || seminarId == null) {
-      _showMessage('Data pendaftaran tidak valid.');
-      return;
-    }
-
-    if (participant['certificate_eligible'] != true) {
-      _showMessage('Peserta belum memenuhi syarat menerima sertifikat.');
-      return;
-    }
-
-    final file = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: ['pdf'],
-    );
-
-    if (file == null) return;
-
-    if (!mounted) return;
-
-    setState(() {
-      _busyParticipants.add(registrationId);
-    });
-
-    try {
-      final bytes = await file.readAsBytes();
-
-      if (bytes.length > OrganizerMaterialService.maxFileSize) {
-        _showMessage('Ukuran file maksimal 20 MB.');
-        return;
-      }
-
-      await _service.uploadCertificate(
-        seminarId: seminarId,
-        registrationId: registrationId,
-        fileName: file.name,
-        bytes: bytes,
-        existingCertificate: _getCertificate(participant),
-      );
-
-      if (!mounted) return;
-
-      _showMessage(
-        _getCertificate(participant) == null
-            ? 'Sertifikat berhasil diunggah.'
-            : 'Sertifikat berhasil diperbarui.',
-      );
-
-      await _loadParticipants(seminarId, showLoading: false);
-    } catch (error) {
-      _showMessage('Gagal mengunggah sertifikat: $error');
-    } finally {
-      if (mounted) {
-        setState(() {
-          _busyParticipants.remove(registrationId);
-        });
-      }
-    }
-  }
-
-  // =====================================================
-  // LIHAT / DOWNLOAD SERTIFIKAT
-  // =====================================================
-
-  Future<void> _openCertificate(Map<String, dynamic> certificate) async {
-    try {
-      final signedUrl = await _service.getCertificateSignedUrl(certificate);
-
-      final success = await launchUrl(
-        Uri.parse(signedUrl),
-        mode: LaunchMode.externalApplication,
-      );
-
-      if (!success) {
-        _showMessage('Tidak dapat membuka sertifikat.');
-      }
-    } catch (error) {
-      _showMessage('Gagal membuka sertifikat: $error');
-    }
-  }
-
-  // =====================================================
-  // HAPUS SERTIFIKAT
-  // =====================================================
-
-  Future<void> _deleteCertificate(Map<String, dynamic> participant) async {
-    final certificate = _getCertificate(participant);
-
-    if (certificate == null) return;
-
-    final registrationId = _toInt(participant['registration_id']);
-
-    final seminarId = _selectedSeminarId;
-
-    if (registrationId == null || seminarId == null) return;
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Hapus Sertifikat?'),
-          content: Text(
-            'Sertifikat milik ${participant['participant_name']} '
-            'akan dihapus secara permanen.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, false);
-              },
-              child: const Text('Batal'),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, true);
-              },
-              style: TextButton.styleFrom(
-                foregroundColor: Theme.of(dialogContext).colorScheme.error,
-              ),
-              child: const Text('Hapus'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (confirmed != true || !mounted) return;
-
-    setState(() {
-      _busyParticipants.add(registrationId);
-    });
-
-    try {
-      await _service.deleteCertificate(certificate);
-
-      if (!mounted) return;
-
-      _showMessage('Sertifikat berhasil dihapus.');
-
-      await _loadParticipants(seminarId, showLoading: false);
-    } catch (error) {
-      _showMessage('Gagal menghapus sertifikat: $error');
-    } finally {
-      if (mounted) {
-        setState(() {
-          _busyParticipants.remove(registrationId);
-        });
-      }
-    }
-  }
-
-  // =====================================================
   // DROPDOWN SEMINAR
   // =====================================================
 
@@ -801,35 +579,18 @@ class _KelolaMateriPageState extends State<KelolaMateriPage> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
 
-    return DefaultTabController(
-      length: 2,
-      initialIndex: 0,
-      child: Scaffold(
+    return Scaffold(
+      backgroundColor: colors.surface,
+      appBar: AppBar(
+        title: const Text(
+          'Kelola Materi',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
         backgroundColor: colors.surface,
-
-        appBar: AppBar(
-          title: const Text(
-            'Kelola Materi',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          backgroundColor: colors.surface,
-          foregroundColor: colors.onSurface,
-          elevation: 0,
-          bottom: const TabBar(
-            tabs: [
-              Tab(icon: Icon(Icons.menu_book_outlined), text: 'Materi'),
-              Tab(
-                icon: Icon(Icons.workspace_premium_outlined),
-                text: 'Sertifikat',
-              ),
-            ],
-          ),
-        ),
-
-        body: TabBarView(
-          children: [_buildMaterialTab(), _buildCertificateTab()],
-        ),
+        foregroundColor: colors.onSurface,
+        elevation: 0,
       ),
+      body: _buildMaterialTab(),
     );
   }
 
@@ -1144,335 +905,6 @@ class _KelolaMateriPageState extends State<KelolaMateriPage> {
                 ],
               ),
           ],
-        ),
-      ),
-    );
-  }
-
-  // =====================================================
-  // TAB SERTIFIKAT
-  // =====================================================
-
-  Widget _buildCertificateTab() {
-    final colors = Theme.of(context).colorScheme;
-
-    if (_isLoadingSeminars) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
-    if (_seminarError != null) {
-      return _buildError(_seminarError!, _loadSeminars);
-    }
-
-    if (_seminars.isEmpty) {
-      return _buildEmpty(
-        Icons.event_busy_outlined,
-        'Belum Ada Seminar',
-        'Buat seminar terlebih dahulu untuk mengelola sertifikat.',
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // PILIH SEMINAR
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Pilih acara',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 8),
-              _buildSeminarDropdown(),
-            ],
-          ),
-        ),
-
-        // JUMLAH PESERTA
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Row(
-            children: [
-              Icon(Icons.people_outline, size: 19, color: colors.primary),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '${_participants.length} Peserta Terdaftar',
-                  style: TextStyle(
-                    color: colors.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Muat ulang',
-                onPressed: _selectedSeminarId == null
-                    ? null
-                    : () => _loadParticipants(_selectedSeminarId!),
-                icon: const Icon(Icons.refresh),
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 8),
-
-        // DAFTAR PESERTA
-        Expanded(
-          child: _isLoadingParticipants
-              ? const Center(child: CircularProgressIndicator())
-              : _participantError != null
-              ? _buildError(
-                  _participantError!,
-                  () => _loadParticipants(_selectedSeminarId!),
-                )
-              : _participants.isEmpty
-              ? RefreshIndicator(
-                  onRefresh: () => _loadParticipants(_selectedSeminarId!),
-                  child: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    children: [
-                      SizedBox(
-                        height: 350,
-                        child: _buildEmpty(
-                          Icons.people_outline,
-                          'Belum Ada Peserta',
-                          'Belum ada peserta yang mendaftar '
-                              'pada seminar ini.',
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              : RefreshIndicator(
-                  onRefresh: () => _loadParticipants(_selectedSeminarId!),
-                  child: ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    itemCount: _participants.length,
-                    itemBuilder: (context, index) {
-                      return _buildParticipantCard(_participants[index]);
-                    },
-                  ),
-                ),
-        ),
-      ],
-    );
-  }
-
-  // =====================================================
-  // PARTICIPANT CARD
-  // =====================================================
-
-  Widget _buildParticipantCard(Map<String, dynamic> participant) {
-    final colors = Theme.of(context).colorScheme;
-
-    final certificate = _getCertificate(participant);
-
-    final eligible = participant['certificate_eligible'] == true;
-
-    final registrationId = _toInt(participant['registration_id']);
-
-    final isBusy =
-        registrationId != null && _busyParticipants.contains(registrationId);
-
-    final hasCertificate = certificate != null;
-
-    final statusColor = hasCertificate
-        ? colors.tertiary
-        : eligible
-        ? colors.secondary
-        : colors.error;
-
-    final statusText = hasCertificate
-        ? 'Sertifikat tersedia'
-        : eligible
-        ? 'Belum diunggah'
-        : 'Belum memenuhi syarat';
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 14),
-      elevation: 1,
-      color: colors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.5)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // IDENTITAS PESERTA
-            Row(
-              children: [
-                CircleAvatar(
-                  backgroundColor: colors.primaryContainer,
-                  child: Icon(
-                    Icons.person_outline,
-                    color: colors.onPrimaryContainer,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        participant['participant_name']?.toString() ??
-                            'Nama tidak tersedia',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        participant['participant_email']?.toString() ?? '-',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 14),
-
-            // NOMOR TELEPON
-            Row(
-              children: [
-                Icon(
-                  Icons.phone_outlined,
-                  size: 15,
-                  color: colors.onSurfaceVariant,
-                ),
-                const SizedBox(width: 7),
-                Text(
-                  participant['participant_phone']?.toString() ?? '-',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 14),
-
-            // STATUS
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _statusChip(
-                  'Pembayaran: '
-                  '${participant['payment_status'] ?? '-'}',
-                  colors.primary,
-                ),
-                _statusChip(statusText, statusColor),
-              ],
-            ),
-
-            if (hasCertificate) ...[
-              const SizedBox(height: 12),
-              Text(
-                'Nomor: ${certificate['certificate_number'] ?? '-'}',
-                style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant),
-              ),
-              Text(
-                'Diterbitkan: ${_formatDate(certificate['issued_at'])}',
-                style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant),
-              ),
-            ],
-
-            const SizedBox(height: 14),
-
-            // ACTION BUTTON
-            if (isBusy)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(8),
-                  child: CircularProgressIndicator(),
-                ),
-              )
-            else
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  if (hasCertificate)
-                    OutlinedButton.icon(
-                      onPressed: () {
-                        _openCertificate(certificate);
-                      },
-                      icon: const Icon(Icons.visibility_outlined, size: 18),
-                      label: const Text('Lihat'),
-                    ),
-
-                  if (eligible)
-                    FilledButton.icon(
-                      onPressed: () {
-                        _uploadCertificate(participant);
-                      },
-                      icon: Icon(
-                        hasCertificate ? Icons.upload_file : Icons.add,
-                        size: 18,
-                      ),
-                      label: Text(
-                        hasCertificate ? 'Ganti PDF' : 'Upload Sertifikat',
-                      ),
-                    ),
-
-                  if (hasCertificate)
-                    IconButton(
-                      onPressed: () {
-                        _deleteCertificate(participant);
-                      },
-                      tooltip: 'Hapus sertifikat',
-                      color: colors.error,
-                      icon: const Icon(Icons.delete_outline),
-                    ),
-                ],
-              ),
-
-            if (!eligible && !hasCertificate) ...[
-              const SizedBox(height: 8),
-              Text(
-                'Sertifikat hanya dapat diberikan kepada '
-                'peserta dengan status pembayaran paid.',
-                style: TextStyle(color: colors.error, fontSize: 11),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  // =====================================================
-  // STATUS CHIP
-  // =====================================================
-
-  Widget _statusChip(String label, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: color,
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
         ),
       ),
     );

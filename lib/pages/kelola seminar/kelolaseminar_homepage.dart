@@ -5,6 +5,7 @@ import 'buat_seminar_page.dart';
 import 'peserta_page.dart';
 import 'verifikasi_pembayaran_page.dart';
 import 'materi_seminar_page.dart';
+import 'sertificate_seminar_page.dart';
 
 class KelolaSeminarHomePage extends StatefulWidget {
   const KelolaSeminarHomePage({super.key});
@@ -208,8 +209,13 @@ class _KelolaSeminarHomePageState extends State<KelolaSeminarHomePage> {
   );
 }
 
-  // NAVIGASI STATISTIK
-  void _openStatistics() => _showComingSoon('Statistik');
+  // NAVIGASI SERTIFIKAT
+  void _openCertificates() {
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(builder: (_) => const KelolaSertifikatPage()),
+    );
+  }
 
   // NAVIGASI ULASAN
   void _openReviews() => _showComingSoon('Ulasan');
@@ -951,16 +957,16 @@ class _KelolaSeminarHomePageState extends State<KelolaSeminarHomePage> {
 
             _quickAccessTile(
               context,
-              icon: Icons.menu_book_outlined,
-              title: 'Materi',
-              onTap: _openMaterials,
+              icon: Icons.workspace_premium_outlined,
+              title: 'Sertifikat',
+              onTap: _openCertificates,
             ),
 
             _quickAccessTile(
               context,
-              icon: Icons.bar_chart_rounded,
-              title: 'Statistik',
-              onTap: _openStatistics,
+              icon: Icons.menu_book_outlined,
+              title: 'Materi',
+              onTap: _openMaterials,
             ),
 
             _quickAccessTile(
