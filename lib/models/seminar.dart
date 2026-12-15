@@ -11,6 +11,7 @@ class Seminar {
   final String id;
   final String title;
   final String organizer;
+  final String? organizerUserId;
   final String organizerInitials;
   final String category;
   final DateTime date;
@@ -38,6 +39,7 @@ class Seminar {
     required this.id,
     required this.title,
     required this.organizer,
+    this.organizerUserId,
     required this.organizerInitials,
     required this.category,
     required this.date,
@@ -90,6 +92,7 @@ class Seminar {
       id: _str(json['seminar_id']),
       title: _str(json['title']).isEmpty ? 'Tanpa Judul' : _str(json['title']),
       organizer: organizer,
+      organizerUserId: organizerObj?['user_id']?.toString(),
       organizerInitials: initials.isEmpty ? '?' : initials,
       category: _str(category?['category_name']),
       date: start,
@@ -107,6 +110,7 @@ class Seminar {
       price: price,
       imageUrl: _str(json['poster']),
       quota: _toInt(json['quota']),
+      speakers: _speakerNames(json['speaker_names']),
       about: _str(json['description']),
       paymentNote:
           price == 0 ? 'Gratis, tanpa pembayaran' : 'Transfer bank (BCA)',
@@ -124,6 +128,7 @@ class Seminar {
       id: id,
       title: title,
       organizer: organizer,
+      organizerUserId: organizerUserId,
       organizerInitials: organizerInitials,
       category: category,
       date: date,
@@ -157,6 +162,15 @@ class Seminar {
 
        bool get registrationClosed =>
       DateTime.now().isAfter(closesAt);
+}
+
+List<String> _speakerNames(dynamic value) {
+  if (value is! List) return const [];
+  return value
+      .whereType<String>()
+      .map((name) => name.trim())
+      .where((name) => name.isNotEmpty)
+      .toList();
 }
 
 String _str(dynamic v) => v?.toString() ?? '';

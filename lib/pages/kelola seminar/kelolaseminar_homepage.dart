@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../services/organizer_seminar_service.dart';
+import '../../services/organizer_dashboard_service.dart';
 import 'buat_seminar_page.dart';
 import 'peserta_page.dart';
 import 'verifikasi_pembayaran_page.dart';
@@ -16,6 +17,11 @@ class KelolaSeminarHomePage extends StatefulWidget {
 
 class _KelolaSeminarHomePageState extends State<KelolaSeminarHomePage> {
   final OrganizerSeminarService _service = OrganizerSeminarService();
+  final OrganizerDashboardService _dashboardService = OrganizerDashboardService();
+  OrganizerDashboardStats? _dashboardStats;
+  bool _isStatsLoading = true;
+  String? _statsError;
+  int _loadVersion = 0;
 
   List<Map<String, dynamic>> _seminars = [];
 
@@ -35,26 +41,47 @@ class _KelolaSeminarHomePageState extends State<KelolaSeminarHomePage> {
   Future<void> _loadSeminars() async {
     if (!mounted) return;
 
+    final version = ++_loadVersion;
     setState(() {
       _isLoading = true;
+      _isStatsLoading = true;
       _errorMessage = null;
+      _statsError = null;
+      _dashboardStats = null;
     });
 
     try {
       final data = await _service.getMySeminars();
 
-      if (!mounted) return;
+      if (!mounted || version != _loadVersion) return;
 
       setState(() {
         _seminars = data;
         _isLoading = false;
       });
+
+      try {
+        final stats = await _dashboardService.getStats(data);
+        if (!mounted || version != _loadVersion) return;
+        setState(() {
+          _dashboardStats = stats;
+          _isStatsLoading = false;
+        });
+      } catch (error) {
+        if (!mounted || version != _loadVersion) return;
+        debugPrint('Gagal memuat statistik organizer: $error');
+        setState(() {
+          _statsError = 'Statistik belum dapat dimuat. Tarik untuk menyegarkan.';
+          _isStatsLoading = false;
+        });
+      }
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || version != _loadVersion) return;
 
       setState(() {
         _errorMessage = error.toString();
         _isLoading = false;
+        _isStatsLoading = false;
       });
     }
   }
@@ -181,11 +208,13 @@ class _KelolaSeminarHomePageState extends State<KelolaSeminarHomePage> {
   }
 
   // NAVIGASI VERIFIKASI PEMBAYARAN
-  void _openVerification() {
-    Navigator.push<void>(
+  Future<void> _openVerification() async {
+    await Navigator.push<void>(
       context,
       MaterialPageRoute<void>(builder: (_) => const VerifikasiPembayaranPage()),
     );
+    if (!mounted) return;
+    await _loadSeminars();
   }
 
   // NAVIGASI PESERTA
@@ -659,6 +688,16 @@ class _KelolaSeminarHomePageState extends State<KelolaSeminarHomePage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        if (_statsError != null) ...[
+                          Text(
+                            _statsError!,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: colors.error,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
                         _buildCreateButton(context),
 
                         const SizedBox(height: 24),
@@ -770,7 +809,9 @@ class _KelolaSeminarHomePageState extends State<KelolaSeminarHomePage> {
                     Expanded(
                       child: _statCard(
                         context,
-                        value: _isLoading ? '—' : _seminars.length.toString(),
+                        value: _isLoading || _errorMessage != null
+                            ? '—'
+                            : _seminars.length.toString(),
                         label: 'Total seminar',
                         icon: Icons.calendar_month_outlined,
                       ),
@@ -779,7 +820,9 @@ class _KelolaSeminarHomePageState extends State<KelolaSeminarHomePage> {
                     Expanded(
                       child: _statCard(
                         context,
-                        value: '—',
+                        value: _isStatsLoading
+                            ? '—'
+                            : (_dashboardStats?.registrants.toString() ?? '—'),
                         label: 'Pendaftar',
                         icon: Icons.people_outline,
                       ),
@@ -794,7 +837,9 @@ class _KelolaSeminarHomePageState extends State<KelolaSeminarHomePage> {
                     Expanded(
                       child: _statCard(
                         context,
-                        value: '—',
+                        value: _isStatsLoading
+                            ? '—'
+                            : (_dashboardStats?.attendees.toString() ?? '—'),
                         label: 'Peserta hadir',
                         icon: Icons.confirmation_num_outlined,
                       ),
@@ -803,7 +848,9 @@ class _KelolaSeminarHomePageState extends State<KelolaSeminarHomePage> {
                     Expanded(
                       child: _statCard(
                         context,
-                        value: '—',
+                        value: _isStatsLoading
+                            ? '—'
+                            : (_dashboardStats?.pendingPayments.toString() ?? '—'),
                         label: 'Bayar tertunda',
                         icon: Icons.monetization_on_outlined,
                       ),
