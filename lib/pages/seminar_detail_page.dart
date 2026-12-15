@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/seminar.dart';
 import '../providers/seminar_provider.dart';
@@ -27,6 +28,9 @@ class SeminarDetailPage extends StatelessWidget {
       );
     }
 
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    final isOwner = userId != null && userId == seminar.organizerUserId;
+
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final text = theme.textTheme;
@@ -51,18 +55,19 @@ class SeminarDetailPage extends StatelessWidget {
               ),
             ),
             actions: [
-              Padding(
-                padding: const EdgeInsets.all(8),
-                child: IconButton.filled(
-                  tooltip: 'Opsi lainnya',
-                  style: IconButton.styleFrom(
-                    backgroundColor: cs.surfaceContainerLowest,
-                    foregroundColor: cs.onSurface,
+              if (!isOwner)
+                Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: IconButton.filled(
+                    tooltip: 'Opsi lainnya',
+                    style: IconButton.styleFrom(
+                      backgroundColor: cs.surfaceContainerLowest,
+                      foregroundColor: cs.onSurface,
+                    ),
+                    onPressed: () => _confirmReport(context),
+                    icon: const Icon(Icons.more_horiz_rounded),
                   ),
-                  onPressed: () => _confirmReport(context),
-                  icon: const Icon(Icons.more_horiz_rounded),
                 ),
-              ),
             ],
             flexibleSpace: FlexibleSpaceBar(
               background: Stack(
@@ -126,13 +131,13 @@ class SeminarDetailPage extends StatelessWidget {
                     ),
                     const SizedBox(height: 16),
                   ],
-                  if (provider.myRegistration != null) ...[
+                  if (!isOwner && provider.myRegistration != null) ...[
                     _MyRegistrationBanner(
                       registration: provider.myRegistration!,
                     ),
                     const SizedBox(height: 16),
                   ],
-                  _OrganizerCard(seminar: seminar),
+                  _OrganizerCard(seminar: seminar, isOwner: isOwner),
                   const SizedBox(height: 16),
                   _InfoGrid(seminar: seminar),
                   if (seminar.about.isNotEmpty) ...[
@@ -178,24 +183,41 @@ class SeminarDetailPage extends StatelessWidget {
                       _AgendaRow(item: item),
                   ],
                   const SizedBox(height: 24),
-                  _MaterialsSection(
-                    seminarId: seminar.dbId,
-                    seminarTitle: seminar.title,
-                    isChecking: provider.checkingRegistration,
-                    isConfirmed:
-                        provider.myRegistration?.isConfirmed ?? false,
-                  ),
-                  const SizedBox(height: 8),
-                  Center(
-                    child: TextButton.icon(
-                      onPressed: () => _confirmReport(context),
-                      icon: const Icon(Icons.flag_outlined, size: 18),
-                      label: const Text('Laporkan acara ini'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: cs.error,
+                  if (isOwner)
+                    Card.outlined(
+                      margin: EdgeInsets.zero,
+                      child: ListTile(
+                        leading: Icon(
+                          Icons.info_outline,
+                          color: cs.primary,
+                        ),
+                        title: const Text('Ini adalah seminar Anda'),
+                        subtitle: const Text(
+                          'Kelola peserta, pembayaran, materi, dan sertifikat '
+                          'melalui menu Kelola Seminar.',
+                        ),
+                      ),
+                    )
+                  else ...[
+                    _MaterialsSection(
+                      seminarId: seminar.dbId,
+                      seminarTitle: seminar.title,
+                      isChecking: provider.checkingRegistration,
+                      isConfirmed:
+                          provider.myRegistration?.isConfirmed ?? false,
+                    ),
+                    const SizedBox(height: 8),
+                    Center(
+                      child: TextButton.icon(
+                        onPressed: () => _confirmReport(context),
+                        icon: const Icon(Icons.flag_outlined, size: 18),
+                        label: const Text('Laporkan acara ini'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: cs.error,
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -229,7 +251,13 @@ class SeminarDetailPage extends StatelessWidget {
                   ],
                 ),
                 const Spacer(),
-                _ActionButton(provider: provider),
+                if (isOwner)
+                  Text(
+                    'Acara Anda',
+                    style: text.labelLarge?.copyWith(color: cs.primary),
+                  )
+                else
+                  _ActionButton(provider: provider),
               ],
             ),
           ),
@@ -531,7 +559,9 @@ class _ReportDialogState extends State<_ReportDialog> {
 class _OrganizerCard extends StatelessWidget {
   final Seminar seminar;
 
-  const _OrganizerCard({required this.seminar});
+  final bool isOwner;
+
+  const _OrganizerCard({required this.seminar, required this.isOwner});
 
   @override
   Widget build(BuildContext context) {
@@ -580,17 +610,18 @@ class _OrganizerCard extends StatelessWidget {
                 ],
               ),
             ),
-            FilledButton.tonal(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(64, 48),
-              ),
-              onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Fitur ikuti penyelenggara segera hadir.'),
+            if (!isOwner)
+              FilledButton.tonal(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(64, 48),
                 ),
+                onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Fitur ikuti penyelenggara segera hadir.'),
+                  ),
+                ),
+                child: const Text('Ikuti'),
               ),
-              child: const Text('Ikuti'),
-            ),
           ],
         ),
       ),

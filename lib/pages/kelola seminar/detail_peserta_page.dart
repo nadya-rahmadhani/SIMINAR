@@ -21,6 +21,8 @@ class _DetailPesertaPageState extends State<DetailPesertaPage> {
 
   List<Map<String, dynamic>> _participants = [];
 
+  final Set<int> _savingAttendance = <int>{};
+
   bool _isLoading = true;
   String? _errorMessage;
 
@@ -49,7 +51,7 @@ class _DetailPesertaPageState extends State<DetailPesertaPage> {
       .length;
 
   Future<void> _loadParticipants() async {
-    if (!mounted) return;
+    if (!mounted || _savingAttendance.isNotEmpty) return;
 
     setState(() {
       _isLoading = true;
@@ -81,6 +83,57 @@ class _DetailPesertaPageState extends State<DetailPesertaPage> {
         _errorMessage = e.toString();
         _isLoading = false;
       });
+    }
+  }
+
+  Future<void> _updateAttendance(
+    Map<String, dynamic> participant,
+    String status,
+  ) async {
+    final registrationId = int.tryParse(
+      participant['registration_id'].toString(),
+    );
+    final seminarId = int.tryParse(widget.seminar['seminar_id'].toString());
+    if (registrationId == null || seminarId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ID pendaftaran tidak valid.')),
+      );
+      return;
+    }
+    if (_savingAttendance.contains(registrationId)) return;
+
+    setState(() => _savingAttendance.add(registrationId));
+    try {
+      final saved = await _service.updateAttendance(
+        registrationId: registrationId,
+        seminarId: seminarId,
+        attendanceStatus: status,
+      );
+      if (!mounted) return;
+      setState(() {
+        _participants = _participants.map((row) {
+          if (row['registration_id'].toString() == registrationId.toString()) {
+            return {...row, 'attendance_status': saved};
+          }
+          return row;
+        }).toList();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(saved == 'attended'
+              ? 'Kehadiran disimpan: Hadir.'
+              : 'Kehadiran disimpan: Alfa.'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal menyimpan kehadiran: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _savingAttendance.remove(registrationId));
+      }
     }
   }
 
@@ -567,6 +620,13 @@ class _DetailPesertaPageState extends State<DetailPesertaPage> {
 
     final attendanceLabel =
         OrganizerPesertaService.attendanceLabel(participant);
+    final absent = participant['attendance_status'] == 'absent';
+    final registrationId = int.tryParse(
+      participant['registration_id'].toString(),
+    );
+    final saving = _savingAttendance.contains(registrationId);
+    final canEdit = registrationId != null &&
+        participant['registration_status'] == 'registered' && !saving;
 
     final firstLetter =
         name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase();
@@ -662,10 +722,14 @@ class _DetailPesertaPageState extends State<DetailPesertaPage> {
                 attendanceLabel,
                 present
                     ? colors.tertiaryContainer
-                    : colors.surfaceContainerHighest,
+                    : absent
+                        ? colors.errorContainer
+                        : colors.surfaceContainerHighest,
                 present
                     ? colors.onTertiaryContainer
-                    : colors.onSurfaceVariant,
+                    : absent
+                        ? colors.onErrorContainer
+                        : colors.onSurfaceVariant,
               ),
             ],
           ),
@@ -679,6 +743,58 @@ class _DetailPesertaPageState extends State<DetailPesertaPage> {
               color: colors.onSurfaceVariant,
             ),
           ),
+          const SizedBox(height: 10),
+          Divider(color: colors.outlineVariant),
+          const SizedBox(height: 4),
+          const Text(
+            'Status Kehadiran',
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: canEdit && !present
+                      ? () => _updateAttendance(participant, 'attended')
+                      : null,
+                  icon: const Icon(Icons.check_circle_outline, size: 16),
+                  label: const Text('Hadir'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: colors.tertiary,
+                    disabledForegroundColor: present
+                        ? colors.onTertiaryContainer
+                        : colors.onSurfaceVariant,
+                    disabledBackgroundColor: present
+                        ? colors.tertiaryContainer
+                        : null,
+                    side: BorderSide(color: colors.tertiary),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: canEdit && !absent
+                      ? () => _updateAttendance(participant, 'absent')
+                      : null,
+                  icon: const Icon(Icons.cancel_outlined, size: 16),
+                  label: const Text('Alfa'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: colors.error,
+                    disabledForegroundColor: absent
+                        ? colors.onErrorContainer
+                        : colors.onSurfaceVariant,
+                    disabledBackgroundColor: absent
+                        ? colors.errorContainer
+                        : null,
+                    side: BorderSide(color: colors.error),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (saving) const LinearProgressIndicator(),
         ],
       ),
     );

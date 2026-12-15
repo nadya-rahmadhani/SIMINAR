@@ -7,7 +7,7 @@ class SeminarService {
   final SupabaseClient _client = Supabase.instance.client;
 
   static const String _columns =
-      '*, categories(category_name), organizer_profiles(organization_name)';
+      '*, categories(category_name), organizer_profiles(organization_name, user_id)';
 
   Future<List<Seminar>> fetchActive() async {
     final res = await _client
@@ -43,7 +43,15 @@ class SeminarService {
     if (ids.isEmpty) return seminars;
 
     final stats = await _fetchStats(ids);
-    final speakers = await _fetchSpeakers(ids);
+    // New seminars store names directly in seminars.speaker_names.
+    // Query the older relationship only for seminars without those names.
+    final legacyIds = [
+      for (final s in seminars)
+        if (s.dbId != null && s.speakers.isEmpty) s.dbId!,
+    ];
+    final speakers = legacyIds.isEmpty
+        ? <int, List<String>>{}
+        : await _fetchSpeakers(legacyIds);
 
     return [
       for (final s in seminars)
@@ -51,7 +59,7 @@ class SeminarService {
           registered: stats[s.dbId]?.registered,
           rating: stats[s.dbId]?.rating,
           reviewCount: stats[s.dbId]?.reviewCount,
-          speakers: speakers[s.dbId],
+          speakers: s.speakers.isNotEmpty ? s.speakers : speakers[s.dbId],
         ),
     ];
   }
