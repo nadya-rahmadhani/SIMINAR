@@ -818,7 +818,13 @@ Future<void> _openCertificate(BuildContext context) async {
 
   @override
   Widget build(BuildContext context) {
-    final isUpcoming = seminar.category == 'Mendatang';
+  final isUpcoming = seminar.category == 'Mendatang';
+
+  final canViewCertificate =
+      !isUpcoming &&
+      seminar.attendanceStatus == 'attended' &&
+      seminar.certificateUrl != null &&
+      seminar.certificateUrl!.isNotEmpty;
 
     return InkWell(
       onTap: () => _openSeminarDetail(context),
@@ -948,13 +954,14 @@ Future<void> _openCertificate(BuildContext context) async {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        Expanded(
-                          child: _actionButton(
-                            icon: Icons.workspace_premium_outlined,
-                            label: 'Lihat Sertifikat',
-                            onTap: () => _showCertificateDialog(context),
-                            ),
-                        ),
+                       Expanded(
+                        child: _actionButton(
+                          icon: Icons.lock_outline,
+                          label: 'Belum Tersedia',
+                          onTap: () {},
+                          enabled: false,
+                          ),
+                          ),
                       ],
                     )
                   else
@@ -965,13 +972,13 @@ Future<void> _openCertificate(BuildContext context) async {
                             Expanded(
                               child: _actionButton(
                                icon: Icons.workspace_premium_outlined,
-                               label: seminar.certificateUrl != null &&
-                                 seminar.certificateUrl!.isNotEmpty
-                                 ? 'Lihat Sertifikat'
-                                  : 'Sertifikat Belum Tersedia',
-                                  enabled: seminar.certificateUrl != null &&
-                                   seminar.certificateUrl!.isNotEmpty,
-                                   onTap: () => _openCertificate(context),
+                               label: canViewCertificate
+                                ? 'Lihat Sertifikat'
+                                : seminar.attendanceStatus != 'attended'
+                                ? 'Tidak Memenuhi Syarat'
+                                : 'Sertifikat Belum Tersedia',
+                                enabled: canViewCertificate,
+                                onTap: () => _openCertificate(context),
                                 ),
                             ),
                             const SizedBox(width: 8),
