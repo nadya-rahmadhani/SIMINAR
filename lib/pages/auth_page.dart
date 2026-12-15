@@ -6,6 +6,7 @@ import '../widgets/auth_widgets.dart';
 import 'home_page.dart';
 import 'register_page.dart';
 import 'verify_email_page.dart';
+import 'forgot_password_page.dart';
 
 class AuthPage extends StatefulWidget {
   const AuthPage({super.key});
@@ -165,8 +166,12 @@ class _AuthPageState extends State<AuthPage> {
                             ),
                             const Spacer(),
                             TextButton(
-                              onPressed: () => showMessage(context,
-                                  'Fitur lupa kata sandi belum tersedia.'),
+                              onPressed: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => ForgotPasswordPage(initialEmail: idController.text.trim()),
+                                ),
+                              ),
                               child: const Text(
                                 'Lupa kata sandi?',
                                 style: TextStyle(

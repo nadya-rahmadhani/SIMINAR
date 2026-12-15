@@ -1,4 +1,3 @@
-
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AuthService {
@@ -83,8 +82,7 @@ class AuthService {
     );
 
     // Email sudah terdaftar dan terverifikasi.
-    if (res.user != null &&
-        (res.user!.identities?.isEmpty ?? false)) {
+    if (res.user != null && (res.user!.identities?.isEmpty ?? false)) {
       throw const AuthException(
         'Email sudah terdaftar. Silakan masuk.',
       );
@@ -143,18 +141,36 @@ class AuthService {
     return _client.auth.signOut();
   }
 
+  /// Kirim kode atur ulang kata sandi ke email.
+  static Future<void> sendResetCode(String email) async {
+    await _client.auth.resetPasswordForEmail(email.trim());
+  }
+
+  /// Verifikasi kode, ganti kata sandi, lalu keluar agar pengguna masuk ulang.
+  static Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    await _client.auth.verifyOTP(
+      type: OtpType.recovery,
+      email: email.trim(),
+      token: code.trim(),
+    );
+    await _client.auth.updateUser(UserAttributes(password: newPassword));
+    await _client.auth.signOut();
+  }
+
   /// Pesan error ramah pengguna.
   static String friendlyError(Object e) {
     if (e is AuthException) {
       final msg = e.message.toLowerCase();
 
-      if (e.code == 'email_not_confirmed' ||
-          msg.contains('not confirmed')) {
+      if (e.code == 'email_not_confirmed' || msg.contains('not confirmed')) {
         return 'Email belum diverifikasi.';
       }
 
-      if (msg.contains('invalid login') ||
-          msg.contains('invalid credentials')) {
+      if (msg.contains('invalid login') || msg.contains('invalid credentials')) {
         return 'Email/username atau kata sandi salah.';
       }
 
@@ -164,13 +180,11 @@ class AuthService {
       }
 
       if (msg.contains('token') &&
-          (msg.contains('expired') ||
-              msg.contains('invalid'))) {
+          (msg.contains('expired') || msg.contains('invalid'))) {
         return 'Kode salah atau sudah kedaluwarsa.';
       }
 
-      if (msg.contains('rate limit') ||
-          e.statusCode == '429') {
+      if (msg.contains('rate limit') || e.statusCode == '429') {
         return 'Terlalu banyak percobaan. Coba lagi beberapa saat lagi.';
       }
 

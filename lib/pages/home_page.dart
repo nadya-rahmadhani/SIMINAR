@@ -9,6 +9,11 @@ import 'profile_page.dart';
 import 'seminar_detail_page.dart';
 import 'kelola seminar/kelolaseminar_homepage.dart';
 import 'notification_page.dart';
+import 'admin_moderation_page.dart';
+import 'admin_dashboard_page.dart';
+import 'admin_users_page.dart';
+import 'admin_events_page.dart';
+import 'admin_profile_page.dart';
 
 /// Arahkan ke Beranda sesuai role (menghapus riwayat halaman sebelumnya)
 void goToHome(BuildContext context, String role) {
@@ -1579,28 +1584,91 @@ class AdminHomePage extends StatelessWidget {
   }
 }
 
-class _PlaceholderHome extends StatelessWidget {
-  final String title;
-  final VoidCallback onLogout;
-  const _PlaceholderHome({required this.title, required this.onLogout});
+class _HomeShellState extends State<_HomeShell> {
+  final _scaffold = GlobalKey<ScaffoldState>();
+  int _index = 0;
+  static const _userLabels = ['Beranda', 'Jelajah', 'Aktivitas', 'Kelola', 'Profil'];
+  static const _adminLabels = ['Dashboard', 'Pengguna', 'Acara', 'Moderasi', 'Profil'];
+  static const _userIcons = [Icons.home_outlined, Icons.search, Icons.confirmation_number_outlined,
+    Icons.grid_view_outlined, Icons.person_outline];
+  static const _adminIcons = [Icons.bar_chart, Icons.people_outline, Icons.calendar_today_outlined,
+    Icons.verified_user_outlined, Icons.person_outline];
 
-  @override
-  Widget build(BuildContext context) {
+  List<String> get _labels => widget.isAdmin ? _adminLabels : _userLabels;
+  List<IconData> get _icons => widget.isAdmin ? _adminIcons : _userIcons;
+
+  void _openMenu() => _scaffold.currentState?.openDrawer();
+  void _select(int index) => setState(() => _index = index);
+
+  /// Pembungkus halaman Admin: AppBar + tombol menu drawer.
+  Widget _adminPage(String title, Widget body) {
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Login berhasil: $title',
-              style: const TextStyle(color: textColor, fontSize: 16),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton(onPressed: onLogout, child: const Text('Keluar')),
-          ],
-        ),
+      appBar: AppBar(
+        title: Text(title),
+        leading: IconButton(onPressed: _openMenu, icon: const Icon(Icons.menu)),
       ),
+      body: body,
     );
   }
+
+  Widget _page() {
+    // ---------------- ADMIN ----------------
+    if (widget.isAdmin) {
+      switch (_index) {
+        case 0:
+          return _adminPage(
+            'Dashboard Admin',
+            AdminDashboardPage(onNavigate: _select),
+          );
+        case 1:
+          return _adminPage('Pengguna', const AdminUsersPage());
+        case 2:
+          return _adminPage('Acara', const AdminEventsPage());
+        case 3:
+          return _adminPage('Moderasi', const AdminModerationPage());
+        case 4:
+          return _adminPage(
+            'Profil',
+            AdminProfilePage(onLogout: () => _logout(context)),
+          );
+      }
+    }
+
+    // ---------------- USER ----------------
+    if (_index == 0) {
+      return _UserDashboard(
+        onNavigateTab: (index, {initialCategory, initialSearch}) =>
+            _select(index),
+      );
+    }
+    if (_index == 1) return const ExplorePage();
+    if (_index == 2) return const ActivityPage();
+    if (_index == 3) return const KelolaSeminarHomePage();
+    return ProfilePage(isAdmin: widget.isAdmin, onMenu: _openMenu);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    key: _scaffold,
+    drawer: Drawer(child: SafeArea(child: ListView(children: [
+      const Padding(padding: EdgeInsets.all(20), child: Text('SIMINAR',
+          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold))),
+      for (var i = 0; i < _labels.length; i++)
+        ListTile(leading: Icon(_icons[i]), title: Text(_labels[i]), selected: _index == i,
+            onTap: () { Navigator.pop(context); _select(i); }),
+    ]))),
+    body: _page(),
+    bottomNavigationBar: BottomNavigationBar(
+      currentIndex: _index,
+      onTap: _select,
+      type: BottomNavigationBarType.fixed,
+      backgroundColor: Colors.white,
+      selectedItemColor: primaryBlue,
+      unselectedItemColor: const Color(0xFF94A3B8),
+      selectedFontSize: 11,
+      unselectedFontSize: 11,
+      items: [for (var i = 0; i < _labels.length; i++)
+        BottomNavigationBarItem(icon: Icon(_icons[i]), label: _labels[i])],
+    ),
+  );
 }

@@ -153,8 +153,10 @@ class Seminar {
   int get remaining => quota - (registered ?? 0);
   bool get isFull => hasQuota && registered != null && remaining <= 0;
 
-  DateTime get closesAt => registrationDeadline ?? date;
-  bool get registrationClosed => DateTime.now().isAfter(closesAt);
+     DateTime get closesAt => registrationDeadline ?? date;
+
+       bool get registrationClosed =>
+      DateTime.now().isAfter(closesAt);
 }
 
 String _str(dynamic v) => v?.toString() ?? '';
