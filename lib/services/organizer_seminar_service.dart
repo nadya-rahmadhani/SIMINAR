@@ -391,10 +391,11 @@ class OrganizerSeminarService {
     }
   }
 
+ 
   // =====================================================
   // 9. HAPUS SEMINAR MILIK ORGANIZER
-  // true  = seminar dihapus permanen
-  // false = seminar dibatalkan karena memiliki riwayat
+  // true  = hard delete
+  // false = soft delete
   // =====================================================
 
   Future<bool> deleteSeminar(int seminarId) async {
@@ -402,63 +403,22 @@ class OrganizerSeminarService {
       throw Exception('ID seminar tidak valid.');
     }
 
-    final organizerId = await getOrganizerId();
+    final result = await _client.rpc(
+      'siminar_delete_own_seminar',
+      params: {
+        'p_seminar_id': seminarId,
+      },
+    );
 
-    final ownedSeminar = await _client
-        .from('seminars')
-        .select('seminar_id')
-        .eq('seminar_id', seminarId)
-        .eq('organizer_id', organizerId)
-        .maybeSingle();
-
-    if (ownedSeminar == null) {
-      throw Exception(
-        'Seminar tidak ditemukan atau bukan milik akunmu.',
-      );
+    if (result == 'hard') {
+      return true;
     }
 
-    // Pastikan riwayat peserta tetap aman.
-    final registrations = await _client
-        .from('registrations')
-        .select('registration_id')
-        .eq('seminar_id', seminarId)
-        .limit(1);
-
-    // Pastikan materi yang sudah diunggah tidak terhapus.
-    final materials = await _client
-        .from('materials')
-        .select('seminar_id')
-        .eq('seminar_id', seminarId)
-        .limit(1);
-
-    if (registrations.isNotEmpty || materials.isNotEmpty) {
-      await _client
-          .from('seminars')
-          .update({'status': 'cancelled'})
-          .eq('seminar_id', seminarId)
-          .eq('organizer_id', organizerId);
-
+    if (result == 'soft') {
       return false;
     }
 
-    // Hapus relasi speaker (jika ada) sebelum menghapus seminar.
-    await _client
-        .from('seminar_speakers')
-        .delete()
-        .eq('seminar_id', seminarId);
-
-    final deleted = await _client
-        .from('seminars')
-        .delete()
-        .eq('seminar_id', seminarId)
-        .eq('organizer_id', organizerId)
-        .select('seminar_id');
-
-    if (deleted.isEmpty) {
-      throw Exception('Seminar gagal dihapus.');
-    }
-
-    return true;
+    throw Exception('Seminar gagal dihapus.');
   }
 
   // =====================================================
@@ -491,6 +451,7 @@ class OrganizerSeminarService {
     });
   }
 
+
   // =====================================================
   // 11. SEMINAR MILIK ORGANIZER
   // =====================================================
@@ -520,13 +481,16 @@ class OrganizerSeminarService {
           status,
           created_at,
           updated_at,
+          deleted_at,
           categories(category_name)
         ''')
         .eq('organizer_id', organizerId)
+        .isFilter('deleted_at', null)
         .order('start_datetime', ascending: true);
 
     return List<Map<String, dynamic>>.from(response);
   }
+
 
   // =====================================================
   // 12. FILTER STATUS

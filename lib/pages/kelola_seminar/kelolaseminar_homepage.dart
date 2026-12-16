@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../services/organizer_seminar_service.dart';
 import '../../services/organizer_dashboard_service.dart';
+import '../notification_page.dart';
 import 'buat_seminar_page.dart';
 import 'peserta_page.dart';
 import 'verifikasi_pembayaran_page.dart';
@@ -57,7 +58,7 @@ class _KelolaSeminarHomePageState extends State<KelolaSeminarHomePage> {
       if (!mounted || version != _loadVersion) return;
 
       setState(() {
-        _seminars = data;
+        _seminars = data.where((row) => row['deleted_at'] == null).toList();
         _isLoading = false;
       });
 
@@ -133,7 +134,7 @@ class _KelolaSeminarHomePageState extends State<KelolaSeminarHomePage> {
           title: const Text('Hapus Seminar?'),
           content: Text(
             'Apakah kamu yakin ingin menghapus '
-            '"${seminar['title'] ?? 'seminar ini'}"?',
+            '"${seminar['title'] ?? 'seminar ini'}"? Postingan akan disembunyikan. Riwayat, materi dan sertifikat peserta tetap tersedia sesuai ketentuan.',
           ),
           actions: [
             TextButton(
@@ -174,12 +175,9 @@ class _KelolaSeminarHomePageState extends State<KelolaSeminarHomePage> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            permanentlyDeleted
-                ? 'Seminar berhasil dihapus.'
-                : 'Seminar memiliki pendaftaran atau materi, '
-                      'sehingga statusnya diubah menjadi Dibatalkan.',
-          ),
+          content: Text(permanentlyDeleted
+              ? 'Seminar berhasil dihapus permanen.'
+              : 'Postingan dihapus. Riwayat peserta tetap tersedia.'),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -198,15 +196,6 @@ class _KelolaSeminarHomePageState extends State<KelolaSeminarHomePage> {
   // =====================================================
   // QUICK ACCESS ACTIONS
   // =====================================================
-
-  void _showComingSoon(String feature) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Fitur $feature sedang dalam tahap integrasi.'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
 
   // NAVIGASI VERIFIKASI PEMBAYARAN
   Future<void> _openVerification() async {
@@ -794,7 +783,7 @@ void _openReviews() {
                   ),
                   child: IconButton(
                     tooltip: 'Notifikasi',
-                    onPressed: () => _showComingSoon('Notifikasi'),
+                    onPressed: () => Navigator.push<void>(context, MaterialPageRoute<void>(builder: (_) => const NotificationPage())),
                     icon: Icon(
                       Icons.notifications_none_rounded,
                       color: colors.onPrimary,

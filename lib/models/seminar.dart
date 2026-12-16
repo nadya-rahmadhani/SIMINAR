@@ -9,6 +9,7 @@ class AgendaItem {
 class Seminar {
 
   final String id;
+  final bool isDeleted;
   final String title;
   final String organizer;
   final String? organizerUserId;
@@ -37,6 +38,7 @@ class Seminar {
 
   const Seminar({
     required this.id,
+    this.isDeleted = false,
     required this.title,
     required this.organizer,
     this.organizerUserId,
@@ -90,6 +92,7 @@ class Seminar {
 
     return Seminar(
       id: _str(json['seminar_id']),
+      isDeleted: json['deleted_at'] != null,
       title: _str(json['title']).isEmpty ? 'Tanpa Judul' : _str(json['title']),
       organizer: organizer,
       organizerUserId: organizerObj?['user_id']?.toString(),
@@ -126,6 +129,7 @@ class Seminar {
   }) {
     return Seminar(
       id: id,
+      isDeleted: isDeleted,
       title: title,
       organizer: organizer,
       organizerUserId: organizerUserId,
@@ -161,7 +165,7 @@ class Seminar {
      DateTime get closesAt => registrationDeadline ?? date;
 
        bool get registrationClosed =>
-      DateTime.now().isAfter(closesAt);
+      isDeleted || DateTime.now().isAfter(closesAt);
 }
 
 List<String> _speakerNames(dynamic value) {

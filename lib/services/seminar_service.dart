@@ -9,10 +9,12 @@ class SeminarService {
   static const String _columns =
       '*, categories(category_name), organizer_profiles(organization_name, user_id)';
 
+
   Future<List<Seminar>> fetchActive() async {
     final res = await _client
         .from('seminars')
         .select(_columns)
+        .isFilter('deleted_at', null)
         .eq('status', 'published')
         .gte('end_datetime', DateTime.now().toUtc().toIso8601String())
         .order('start_datetime', ascending: true);
@@ -20,6 +22,7 @@ class SeminarService {
     final seminars = res.map(Seminar.fromJson).toList();
     return _withExtras(seminars);
   }
+
 
   Future<Seminar?> fetchById(String id) async {
     final dbId = int.tryParse(id);

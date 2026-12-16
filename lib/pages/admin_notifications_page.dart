@@ -36,7 +36,7 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
 
   int? _targetTab(String type) {
     final t = type.toLowerCase();
-    if (t.contains('report') || t.contains('organizer')) return 1;
+    if (t.contains('report')) return 1;
     if (t.contains('ticket') || t.contains('support')) return 2;
     return null;
   }
