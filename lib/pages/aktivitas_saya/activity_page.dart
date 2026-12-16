@@ -64,6 +64,7 @@ Future<void> fetchActivities() async {
           seminars!inner(
             seminar_id,
             title,
+            poster,
             location,
             event_type,
             start_datetime,
@@ -143,6 +144,9 @@ debugPrint('CERTIFICATE MAP: $certificateMap');
       final seminarData =
           item['seminars'] as Map<String, dynamic>;
 
+          debugPrint('JUDUL: ${seminarData['title']}');
+          debugPrint('POSTER: ${seminarData['poster']}');
+
       final registrationId =
           item['registration_id'] as int;
 
@@ -192,6 +196,7 @@ debugPrint('CERTIFICATE MAP: $certificateMap');
           registrationId: registrationId,
           seminarId: seminarData['seminar_id'] as int,
           title: seminarData['title'] ?? 'Tanpa Judul',
+          posterUrl: seminarData['poster']?.toString() ?? '',
           date: formatDate(startDate),
           location:
               seminarData['location'] ?? 'Lokasi belum tersedia',
@@ -205,6 +210,7 @@ debugPrint('CERTIFICATE MAP: $certificateMap');
           reviewDate: reviewData?['review_date']?.toString(),
           certificateUrl: certificateData?['certificate_url']?.toString(),
           certificateNumber: certificateData?['certificate_number']?.toString(),
+          
         ),
       );
     }
@@ -461,6 +467,7 @@ class Seminar {
   final String? reviewDate;
   final String? certificateUrl;
   final String? certificateNumber;
+  final String posterUrl;
 
   Seminar({
     required this.registrationId,
@@ -477,6 +484,7 @@ class Seminar {
     this.reviewDate,
     this.certificateUrl,
     this.certificateNumber,
+    required this.posterUrl,
   });
 }
 
@@ -847,17 +855,31 @@ Future<void> _openCertificate(BuildContext context) async {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
-              height: 150,
-              width: double.infinity,
-              color: softBlue,
-              child: const Center(
-                child: Icon(
-                  Icons.event,
-                  size: 48,
-                  color: primaryBlue,
-                ),
-              ),
+  height: 150,
+  width: double.infinity,
+  color: softBlue,
+  child: seminar.posterUrl.isNotEmpty
+      ? Image.network(
+          seminar.posterUrl,
+          width: double.infinity,
+          height: 150,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => const Center(
+            child: Icon(
+              Icons.event,
+              size: 48,
+              color: primaryBlue,
             ),
+          ),
+        )
+      : const Center(
+          child: Icon(
+            Icons.event,
+            size: 48,
+            color: primaryBlue,
+          ),
+        ),
+),
             Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
