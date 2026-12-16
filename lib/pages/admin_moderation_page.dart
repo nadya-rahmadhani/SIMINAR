@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// Isi menu "Moderasi". Letakkan file ini di folder pages.
+import '../services/admin_moderation_service.dart';
+import '../widgets/admin_ui.dart';
+import '../widgets/seminar_widgets.dart';
+
 class AdminModerationPage extends StatefulWidget {
   const AdminModerationPage({super.key});
 
@@ -10,259 +13,418 @@ class AdminModerationPage extends StatefulWidget {
 }
 
 class _AdminModerationPageState extends State<AdminModerationPage> {
-  SupabaseClient get _client => Supabase.instance.client;
-
-  late Future<List<Map<String, dynamic>>> _organizers;
-  late Future<List<Map<String, dynamic>>> _reports;
-  bool _busy = false;
+  late Future<List<ReportedSeminar>> _reports;
+  late Future<List<PendingOrganizer>> _organizers;
+  final Set<Object> _busy = {};
 
   @override
   void initState() {
     super.initState();
-    _organizers = _fetchOrganizers();
-    _reports = _fetchReports();
+    _load();
   }
 
-  Future<List<Map<String, dynamic>>> _fetchOrganizers() async {
-    return await _client
-        .from('organizer_profiles')
-        .select('organizer_id, organization_name, organization_description, '
-            'verification_document, users(full_name, email)')
-        .eq('verification_status', 'pending')
-        .order('created_at');
-  }
-
-  Future<List<Map<String, dynamic>>> _fetchReports() async {
-    return await _client
-        .from('reports')
-        .select('report_id, report_reason, report_description, '
-            'seminars(title), users!reports_user_id_fkey(full_name)')
-        .inFilter('report_status', ['pending', 'reviewed'])
-        .order('reported_at');
+  void _load() {
+    _reports = AdminModerationService.fetchReportedSeminars();
+    _organizers = AdminModerationService.fetchPendingOrganizers();
   }
 
   Future<void> _reload() async {
-    final organizers = _fetchOrganizers();
-    final reports = _fetchReports();
-    setState(() {
-      _organizers = organizers;
-      _reports = reports;
-    });
+    setState(_load);
     try {
-      await Future.wait([organizers, reports]);
+      await Future.wait([_reports, _organizers]);
     } catch (_) {
-      // Error ditampilkan oleh FutureBuilder.
     }
   }
 
-  /// Mengembalikan null jika dibatalkan.
-  Future<String?> _askText(String title) async {
-    var text = '';
-    return showDialog<String>(
+  String _errorText(Object e) {
+    if (e is PostgrestException) return e.message;
+    return 'Terjadi kesalahan. Periksa koneksi internet.';
+  }
+
+  Future<void> _act(Object key, Future<String> Function() action) async {
+    if (_busy.contains(key)) return;
+    setState(() => _busy.add(key));
+    String message;
+    try {
+      message = await action();
+    } catch (e) {
+      message = _errorText(e);
+    }
+    if (!mounted) return;
+    setState(() => _busy.remove(key));
+    showAdminMessage(context, message);
+    await _reload();
+  }
+
+  Future<void> _keep(ReportedSeminar item) =>
+      _act(item.reportIds.first, () async {
+        await AdminModerationService.keep(item);
+        return 'Postingan "${item.title}" dipertahankan.';
+      });
+
+  Future<void> _delete(ReportedSeminar item) async {
+    final notes = TextEditingController();
+    final ok = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(title),
-        content: TextField(
-          autofocus: true,
-          maxLines: 3,
-          onChanged: (value) => text = value,
-          decoration: const InputDecoration(hintText: 'Wajib diisi'),
+        title: const Text('Hapus postingan?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '"${item.title}" akan diturunkan dari aplikasi dan '
+              '${item.reportIds.length} laporan ditandai selesai.',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: notes,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                hintText: 'Catatan admin (opsional)',
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Batal'),
           ),
           FilledButton(
-            onPressed: () {
-              if (text.trim().isNotEmpty) {
-                Navigator.pop(dialogContext, text.trim());
-              }
-            },
-            child: const Text('Kirim'),
+            style: FilledButton.styleFrom(
+              backgroundColor: AdminColors.danger,
+              minimumSize: const Size(88, 40),
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Hapus'),
           ),
+        ],
+      ),
+    );
+    final text = notes.text;
+    notes.dispose();
+    if (ok != true) return;
+
+    await _act(item.reportIds.first, () async {
+      final removed = await AdminModerationService.delete(item, notes: text);
+      return removed
+          ? 'Postingan "${item.title}" dihapus.'
+          : 'Laporan selesai, tetapi seminar belum bisa diturunkan. '
+                'Periksa kebijakan admin di Supabase.';
+    });
+  }
+
+  void _showDetail(ReportedSeminar item) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      builder: (_) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          children: [
+            Text(
+              item.title,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${item.reportIds.length} laporan dari pengguna',
+              style: const TextStyle(color: AdminColors.muted, fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            for (var i = 0; i < item.reportIds.length; i++)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: AdminInitials(name: item.reporters[i], size: 34),
+                title: Text(
+                  i < item.reasons.length ? item.reasons[i] : '-',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  'Pelapor: ${item.reporters[i]}'
+                  '${i < item.details.length ? '\n${item.details[i]}' : ''}',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _reportCard(ReportedSeminar item) {
+    final busy = _busy.contains(item.reportIds.first);
+    return AdminCard(
+      padding: EdgeInsets.zero,
+      child: InkWell(
+        onTap: () => _showDetail(item),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: SeminarImage(url: item.poster, width: 82, height: 94),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AdminColors.navy,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      item.reportIds.length > 1
+                          ? '${item.mainReason} · ${item.reportIds.length} laporan'
+                          : item.mainReason,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AdminColors.blue,
+                        fontSize: 10.5,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    if (busy)
+                      const SizedBox(
+                        height: 34,
+                        child: Center(child: LinearProgressIndicator()),
+                      )
+                    else
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => _keep(item),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size.fromHeight(34),
+                              ),
+                              child: const Text('Keep'),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: () => _delete(item),
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size.fromHeight(34),
+                              ),
+                              child: const Text('Delete'),
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _reviewOrganizer(PendingOrganizer o, bool approve) async {
+    String? reason;
+    if (!approve) {
+      final controller = TextEditingController();
+      reason = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Alasan penolakan'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            maxLines: 3,
+            decoration: const InputDecoration(hintText: 'Wajib diisi'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size(88, 40)),
+              onPressed: () {
+                final text = controller.text.trim();
+                if (text.isNotEmpty) Navigator.pop(dialogContext, text);
+              },
+              child: const Text('Kirim'),
+            ),
+          ],
+        ),
+      );
+      controller.dispose();
+      if (reason == null) return;
+    }
+    await _act('org-${o.id}', () async {
+      await AdminModerationService.reviewOrganizer(
+        o.id,
+        approve: approve,
+        reason: reason,
+      );
+      return approve ? '${o.name} disetujui.' : '${o.name} ditolak.';
+    });
+  }
+
+  Widget _organizerCard(PendingOrganizer o) {
+    final busy = _busy.contains('org-${o.id}');
+    return AdminCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              AdminInitials(name: o.name),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      o.name,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      '${o.applicant} · ${o.email}',
+                      style: const TextStyle(
+                        color: AdminColors.blue,
+                        fontSize: 10.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            o.description,
+            style: const TextStyle(color: AdminColors.muted, fontSize: 12),
+          ),
+          if (o.document.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            SelectableText(
+              'Dokumen: ${o.document}',
+              style: const TextStyle(color: AdminColors.muted, fontSize: 11),
+            ),
+          ],
+          const SizedBox(height: 12),
+          if (busy)
+            const LinearProgressIndicator()
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => _reviewOrganizer(o, false),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(36),
+                    ),
+                    child: const Text('Tolak'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: () => _reviewOrganizer(o, true),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(36),
+                    ),
+                    child: const Text('Setujui'),
+                  ),
+                ),
+              ],
+            ),
         ],
       ),
     );
   }
 
-  Future<void> _run(String function, Map<String, dynamic> params) async {
-    if (_busy || !mounted) return;
-    setState(() => _busy = true);
-    var message = 'Berhasil disimpan.';
-    try {
-      await _client.rpc(function, params: params);
-    } on PostgrestException catch (e) {
-      message = e.message;
-    } catch (_) {
-      message = 'Terjadi kesalahan. Periksa koneksi internet.';
-    }
-    if (!mounted) return;
-    setState(() => _busy = false);
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
-    await _reload();
-  }
-
-  Future<void> _approve(int id) => _run('admin_review_organizer', {
-        'p_organizer_id': id,
-        'p_approve': true,
-      });
-
-  Future<void> _reject(int id) async {
-    final reason = await _askText('Alasan penolakan');
-    if (reason == null) return;
-    await _run('admin_review_organizer', {
-      'p_organizer_id': id,
-      'p_approve': false,
-      'p_reason': reason,
-    });
-  }
-
-  Future<void> _reviewReport(int id, String status) async {
-    final notes = await _askText('Catatan Admin');
-    if (notes == null) return;
-    await _run('admin_review_report', {
-      'p_report_id': id,
-      'p_status': status,
-      'p_notes': notes,
-    });
-  }
-
-  Widget _list(
-    Future<List<Map<String, dynamic>>> future,
-    String emptyText,
-    Widget Function(Map<String, dynamic>) itemBuilder,
-  ) {
-    return RefreshIndicator(
-      onRefresh: _reload,
-      child: FutureBuilder<List<Map<String, dynamic>>>(
-        future: future,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final items = snapshot.data ?? [];
-          return ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
-            children: [
-              if (snapshot.hasError)
-                Text('Gagal memuat: ${snapshot.error}')
-              else if (items.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 100),
-                  child: Text(emptyText, textAlign: TextAlign.center),
-                )
-              else
-                ...items.map(itemBuilder),
-            ],
-          );
-        },
+  Widget _sectionLabel(String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 12, 4, 10),
+    child: Text(
+      text,
+      style: const TextStyle(
+        color: AdminColors.navy,
+        fontSize: 13,
+        fontWeight: FontWeight.w700,
       ),
-    );
-  }
-
-  Widget _card({
-    required String title,
-    required List<String> lines,
-    required String rejectLabel,
-    required String acceptLabel,
-    required VoidCallback onReject,
-    required VoidCallback onAccept,
-  }) {
-    return Card(
-      color: Colors.white,
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 6),
-            for (final line in lines) SelectableText(line),
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                OutlinedButton(
-                  onPressed: _busy ? null : onReject,
-                  child: Text(rejectLabel),
-                ),
-                const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: _busy ? null : onAccept,
-                  child: Text(acceptLabel),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _organizerCard(Map<String, dynamic> item) {
-    final user = item['users'] as Map<String, dynamic>?;
-    final id = item['organizer_id'] as int;
-    return _card(
-      title: item['organization_name'] as String,
-      lines: [
-        'Pemohon: ${user?['full_name'] ?? '-'} (${user?['email'] ?? '-'})',
-        'Deskripsi: ${item['organization_description'] ?? '-'}',
-        'Dokumen: ${item['verification_document'] ?? 'belum ada'}',
-      ],
-      rejectLabel: 'Tolak',
-      acceptLabel: 'Setujui',
-      onReject: () => _reject(id),
-      onAccept: () => _approve(id),
-    );
-  }
-
-  Widget _reportCard(Map<String, dynamic> item) {
-    final user = item['users'] as Map<String, dynamic>?;
-    final seminar = item['seminars'] as Map<String, dynamic>?;
-    final id = item['report_id'] as int;
-    return _card(
-      title: seminar?['title'] as String? ?? 'Seminar tidak tersedia',
-      lines: [
-        'Pelapor: ${user?['full_name'] ?? '-'}',
-        'Alasan: ${item['report_reason']}',
-        'Detail: ${item['report_description'] ?? '-'}',
-      ],
-      rejectLabel: 'Tolak laporan',
-      acceptLabel: 'Selesaikan',
-      onReject: () => _reviewReport(id, 'rejected'),
-      onAccept: () => _reviewReport(id, 'resolved'),
-    );
-  }
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 2,
-      child: ColoredBox(
-        color: const Color(0xFFF5F7FA),
-        child: Column(
-          children: [
-            const Material(
-              color: Colors.white,
-              child: TabBar(
-                tabs: [Tab(text: 'Penyelenggara'), Tab(text: 'Laporan')],
-              ),
-            ),
-            Expanded(
-              child: TabBarView(
+    return RefreshIndicator(
+      onRefresh: _reload,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+        children: [
+          const AdminPageTitle(
+            title: 'Moderasi Postingan',
+            subtitle: 'Tinjau dan kelola postingan bermasalah.',
+          ),
+          FutureBuilder<List<ReportedSeminar>>(
+            future: _reports,
+            builder: (context, snap) {
+              if (snap.connectionState != ConnectionState.done &&
+                  !snap.hasData) {
+                return const Padding(
+                  padding: EdgeInsets.only(top: 60),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              if (snap.hasError) {
+                return AdminEmptyState(
+                  icon: Icons.cloud_off_outlined,
+                  message: 'Gagal memuat laporan.\n${_errorText(snap.error!)}',
+                  onRetry: _reload,
+                );
+              }
+              final items = snap.data ?? [];
+              if (items.isEmpty) {
+                return const AdminEmptyState(
+                  icon: Icons.verified_outlined,
+                  message: 'Tidak ada postingan yang dilaporkan.',
+                );
+              }
+              return Column(children: items.map(_reportCard).toList());
+            },
+          ),
+          FutureBuilder<List<PendingOrganizer>>(
+            future: _organizers,
+            builder: (context, snap) {
+              final items = snap.data ?? [];
+              if (items.isEmpty) return const SizedBox.shrink();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _list(_organizers, 'Tidak ada pengajuan menunggu.',
-                      _organizerCard),
-                  _list(_reports, 'Tidak ada laporan menunggu.', _reportCard),
+                  _sectionLabel('Pengajuan Penyelenggara (${items.length})'),
+                  ...items.map(_organizerCard),
                 ],
-              ),
-            ),
-          ],
-        ),
+              );
+            },
+          ),
+        ],
       ),
     );
   }
