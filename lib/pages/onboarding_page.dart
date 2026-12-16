@@ -97,115 +97,134 @@ class _OnboardingPageState extends State<OnboardingPage> {
             ),
           ),
 
-          // BAGIAN BAWAH: TEKS & TOMBOL NAVIGASI
+          // BAGIAN BAWAH: TEKS & TOMBOL NAVIGASI (ANTI-OVERFLOW)
           Expanded(
             flex: 10,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(28, 28, 28, 24),
-              child: Column(
-                children: [
-                  Text(
-                    _slides[_currentIndex].tag,
-                    style: const TextStyle(
-                      color: Color(0xFF004AC6),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.6,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(28, 22, 28, 16),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: math.max(0, constraints.maxHeight - 38),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    _slides[_currentIndex].title,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Color(0xFF0F172A),
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      height: 1.28,
-                      letterSpacing: -0.3,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    _slides[_currentIndex].description,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Color(0xFF64748B),
-                      fontSize: 12.5,
-                      height: 1.5,
-                    ),
-                  ),
-                  const Spacer(),
-
-                  // Indikator halaman (Dots)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(_slides.length, (index) {
-                      final active = index == _currentIndex;
-                      return AnimatedContainer(
-                        duration: const Duration(milliseconds: 220),
-                        margin: const EdgeInsets.symmetric(horizontal: 4),
-                        width: active ? 22 : 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          color: active
-                              ? const Color(0xFF004AC6)
-                              : const Color(0xFFCBD5E1),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      );
-                    }),
-                  ),
-                  const SizedBox(height: 24),
-
-                  // Tombol Utama (Lanjut > / Mulai Sekarang >)
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: ElevatedButton(
-                      onPressed: _nextSlide,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF004AC6),
-                        foregroundColor: Colors.white,
-                        elevation: 4,
-                        shadowColor:
-                            const Color(0xFF004AC6).withValues(alpha: 0.35),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            isLastPage ? 'Mulai Sekarang' : 'Lanjut',
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Column(
+                          children: [
+                            Text(
+                              _slides[_currentIndex].tag,
+                              style: const TextStyle(
+                                color: Color(0xFF004AC6),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.6,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 6),
-                          const Icon(Icons.chevron_right_rounded, size: 20),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
+                            const SizedBox(height: 10),
+                            Text(
+                              _slides[_currentIndex].title,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Color(0xFF0F172A),
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                                height: 1.28,
+                                letterSpacing: -0.3,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              _slides[_currentIndex].description,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Color(0xFF64748B),
+                                fontSize: 12.5,
+                                height: 1.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        Column(
+                          children: [
+                            // Indikator halaman (Dots)
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: List.generate(_slides.length, (index) {
+                                final active = index == _currentIndex;
+                                return AnimatedContainer(
+                                  duration: const Duration(milliseconds: 220),
+                                  margin:
+                                      const EdgeInsets.symmetric(horizontal: 4),
+                                  width: active ? 22 : 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: active
+                                        ? const Color(0xFF004AC6)
+                                        : const Color(0xFFCBD5E1),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                );
+                              }),
+                            ),
+                            const SizedBox(height: 18),
 
-                  // Tombol Lewati
-                  TextButton(
-                    onPressed: _goToAuth,
-                    child: const Text(
-                      'Lewati',
-                      style: TextStyle(
-                        color: Color(0xFF64748B),
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
+                            // Tombol Utama (Lanjut > / Mulai Sekarang >)
+                            SizedBox(
+                              width: double.infinity,
+                              height: 50,
+                              child: ElevatedButton(
+                                onPressed: _nextSlide,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF004AC6),
+                                  foregroundColor: Colors.white,
+                                  elevation: 4,
+                                  shadowColor: const Color(0xFF004AC6)
+                                      .withValues(alpha: 0.35),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      isLastPage ? 'Mulai Sekarang' : 'Lanjut',
+                                      style: const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    const Icon(Icons.chevron_right_rounded,
+                                        size: 20),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+
+                            // Tombol Lewati
+                            TextButton(
+                              onPressed: _goToAuth,
+                              child: const Text(
+                                'Lewati',
+                                style: TextStyle(
+                                  color: Color(0xFF64748B),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
+                );
+              },
             ),
           ),
         ],
@@ -293,7 +312,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
             // Floating Badge Kiri Atas ("24 Mei")
             Positioned(
-              top: 44,
+              top: 28,
               left: 34,
               child: Transform.rotate(
                 angle: -4 * math.pi / 180,
@@ -306,7 +325,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
             // Floating Badge Kanan Bawah ("1.2K+")
             Positioned(
-              bottom: 44,
+              bottom: 28,
               right: 34,
               child: Transform.rotate(
                 angle: 4 * math.pi / 180,

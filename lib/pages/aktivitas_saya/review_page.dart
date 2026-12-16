@@ -191,7 +191,9 @@ class _ReviewPageState extends State<ReviewPage> {
 
                   const SizedBox(height: 24),
 
-                  Row(
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: List.generate(5, (index) {
                       final starNumber = index + 1;
@@ -213,6 +215,7 @@ class _ReviewPageState extends State<ReviewPage> {
                         ),
                       );
                     }),
+                  ),
                   ),
 
                   const SizedBox(height: 12),
