@@ -14,7 +14,6 @@ class AdminModerationPage extends StatefulWidget {
 
 class _AdminModerationPageState extends State<AdminModerationPage> {
   late Future<List<ReportedSeminar>> _reports;
-  late Future<List<PendingOrganizer>> _organizers;
   final Set<Object> _busy = {};
 
   @override
@@ -25,13 +24,12 @@ class _AdminModerationPageState extends State<AdminModerationPage> {
 
   void _load() {
     _reports = AdminModerationService.fetchReportedSeminars();
-    _organizers = AdminModerationService.fetchPendingOrganizers();
   }
 
   Future<void> _reload() async {
     setState(_load);
     try {
-      await Future.wait([_reports, _organizers]);
+      await _reports;
     } catch (_) {
     }
   }
@@ -73,8 +71,10 @@ class _AdminModerationPageState extends State<AdminModerationPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '"${item.title}" akan diturunkan dari aplikasi dan '
-              '${item.reportIds.length} laporan ditandai selesai.',
+              '"${item.title}" akan dihapus secara permanen. '
+              'Data pendaftaran, pembayaran, materi, sertifikat, '
+              'ulasan, dan laporan terkait juga akan terhapus. '
+              'Tindakan ini tidak dapat dibatalkan.',
             ),
             const SizedBox(height: 12),
             TextField(
@@ -109,9 +109,8 @@ class _AdminModerationPageState extends State<AdminModerationPage> {
     await _act(item.reportIds.first, () async {
       final removed = await AdminModerationService.delete(item, notes: text);
       return removed
-          ? 'Postingan "${item.title}" dihapus.'
-          : 'Laporan selesai, tetapi seminar belum bisa diturunkan. '
-                'Periksa kebijakan admin di Supabase.';
+          ? 'Postingan "${item.title}" berhasil dihapus permanen.'
+          : 'Postingan gagal dihapus.';
     });
   }
 
@@ -239,138 +238,6 @@ class _AdminModerationPageState extends State<AdminModerationPage> {
     );
   }
 
-  Future<void> _reviewOrganizer(PendingOrganizer o, bool approve) async {
-    String? reason;
-    if (!approve) {
-      final controller = TextEditingController();
-      reason = await showDialog<String>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Alasan penolakan'),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-            maxLines: 3,
-            decoration: const InputDecoration(hintText: 'Wajib diisi'),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(minimumSize: const Size(88, 40)),
-              onPressed: () {
-                final text = controller.text.trim();
-                if (text.isNotEmpty) Navigator.pop(dialogContext, text);
-              },
-              child: const Text('Kirim'),
-            ),
-          ],
-        ),
-      );
-      controller.dispose();
-      if (reason == null) return;
-    }
-    await _act('org-${o.id}', () async {
-      await AdminModerationService.reviewOrganizer(
-        o.id,
-        approve: approve,
-        reason: reason,
-      );
-      return approve ? '${o.name} disetujui.' : '${o.name} ditolak.';
-    });
-  }
-
-  Widget _organizerCard(PendingOrganizer o) {
-    final busy = _busy.contains('org-${o.id}');
-    return AdminCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              AdminInitials(name: o.name),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      o.name,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Text(
-                      '${o.applicant} · ${o.email}',
-                      style: const TextStyle(
-                        color: AdminColors.blue,
-                        fontSize: 10.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            o.description,
-            style: const TextStyle(color: AdminColors.muted, fontSize: 12),
-          ),
-          if (o.document.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            SelectableText(
-              'Dokumen: ${o.document}',
-              style: const TextStyle(color: AdminColors.muted, fontSize: 11),
-            ),
-          ],
-          const SizedBox(height: 12),
-          if (busy)
-            const LinearProgressIndicator()
-          else
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => _reviewOrganizer(o, false),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(36),
-                    ),
-                    child: const Text('Tolak'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: () => _reviewOrganizer(o, true),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(36),
-                    ),
-                    child: const Text('Setujui'),
-                  ),
-                ),
-              ],
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _sectionLabel(String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 12, 4, 10),
-    child: Text(
-      text,
-      style: const TextStyle(
-        color: AdminColors.navy,
-        fontSize: 13,
-        fontWeight: FontWeight.w700,
-      ),
-    ),
-  );
-
   @override
   Widget build(BuildContext context) {
     return RefreshIndicator(
@@ -408,20 +275,6 @@ class _AdminModerationPageState extends State<AdminModerationPage> {
                 );
               }
               return Column(children: items.map(_reportCard).toList());
-            },
-          ),
-          FutureBuilder<List<PendingOrganizer>>(
-            future: _organizers,
-            builder: (context, snap) {
-              final items = snap.data ?? [];
-              if (items.isEmpty) return const SizedBox.shrink();
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _sectionLabel('Pengajuan Penyelenggara (${items.length})'),
-                  ...items.map(_organizerCard),
-                ],
-              );
             },
           ),
         ],

@@ -311,6 +311,7 @@ class HomeService {
             'seminar_id, organizer_profiles!inner(user_id)',
           )
           .eq('organizer_profiles.user_id', userId)
+          .isFilter('deleted_at', null)
 
           // Seminar yang sudah dipublikasikan atau berlangsung.
           .inFilter('status', ['published', 'ongoing'])
@@ -345,7 +346,8 @@ class HomeService {
             'organizer_profiles(organization_name)',
           )
 
-          // Hanya menampilkan seminar yang masih aktif.
+          // Hanya menampilkan seminar aktif yang belum dihapus.
+          .isFilter('deleted_at', null)
           .inFilter('status', ['published', 'ongoing'])
           .gt('end_datetime', now);
 

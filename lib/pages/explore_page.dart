@@ -1,3 +1,4 @@
+import 'notification_page.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -63,7 +64,7 @@ class _ExplorePageState extends State<ExplorePage> {
         actions: [
           IconButton(
             tooltip: 'Notifikasi',
-            onPressed: () {},
+            onPressed: () => Navigator.push<void>(context, MaterialPageRoute<void>(builder: (_) => const NotificationPage())),
             icon: const Icon(Icons.notifications_none_rounded),
           ),
         ],

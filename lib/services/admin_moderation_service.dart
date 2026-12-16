@@ -128,17 +128,28 @@ class AdminModerationService {
     );
   }
 
-  static Future<bool> delete(ReportedSeminar item, {String? notes}) async {
-    await _review(
-      item.reportIds,
-      'resolved',
-      notes?.trim().isNotEmpty == true
-          ? notes!.trim()
-          : 'Postingan dihapus oleh admin karena melanggar ketentuan.',
-      cancelSeminar: true,
+
+  static Future<bool> delete(
+    ReportedSeminar item, {
+    String? notes,
+  }) async {
+    if (item.reportIds.isEmpty) {
+      throw Exception('Laporan tidak ditemukan.');
+    }
+
+    await _client.rpc(
+      'siminar_admin_remove_post',
+      params: {
+        'p_report_ids': item.reportIds,
+        'p_notes': notes?.trim().isNotEmpty == true
+            ? notes!.trim()
+            : 'Postingan dihapus oleh admin karena melanggar ketentuan.',
+      },
     );
+
     return true;
   }
+
 
   static Future<List<PendingOrganizer>> fetchPendingOrganizers() async {
     final rows = await _client

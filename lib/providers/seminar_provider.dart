@@ -292,17 +292,10 @@ void select(Seminar seminar) {
 
 Future<bool> selectById(String id) async {
   Seminar? found;
-
-  for (final s in _all) {
-    if (s.id == id) found = s;
-  }
-
-  if (found == null) {
-    try {
-      found = await _service.fetchById(id);
-    } catch (e) {
-      debugPrint('Gagal memuat seminar $id: $e');
-    }
+  try {
+    found = await _service.fetchById(id);
+  } catch (e) {
+    debugPrint('Gagal memuat seminar $id: $e');
   }
 
   if (found == null) return false;
