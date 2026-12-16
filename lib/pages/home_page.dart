@@ -6,14 +6,15 @@ import '../widgets/auth_widgets.dart';
 import 'auth_page.dart';
 import 'explore_page.dart';
 import 'profile_page.dart';
-import 'kelola seminar/kelolaseminar_homepage.dart';
+import 'kelola_seminar/kelolaseminar_homepage.dart';
 import 'notification_page.dart';
-import 'aktivitas saya/activity_page.dart' hide primaryBlue;
+import 'aktivitas_saya/activity_page.dart' hide primaryBlue;
 import 'admin_moderation_page.dart';
 import 'admin_dashboard_page.dart';
 import 'admin_users_page.dart';
 import 'admin_events_page.dart';
 import 'admin_profile_page.dart';
+import 'admin_shell.dart';
 
 /// Arahkan ke Beranda sesuai role (menghapus riwayat halaman sebelumnya)
 void goToHome(BuildContext context, String role) {
@@ -1357,7 +1358,7 @@ class AdminHomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const _HomeShell(isAdmin: true);
+    return AdminShell(onLogout: () => _logout(context));
   }
 }
 

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -11,7 +11,7 @@ import '../widgets/seminar_widgets.dart';
 import 'payment_page.dart';
 import 'registration_page.dart';
 import '../widgets/seminar_layout.dart';
-import 'aktivitas saya/material_pages.dart';
+import 'aktivitas_saya/material_pages.dart';
 
 class SeminarDetailPage extends StatelessWidget {
   const SeminarDetailPage({super.key});
@@ -54,21 +54,6 @@ class SeminarDetailPage extends StatelessWidget {
                 icon: const Icon(Icons.arrow_back_rounded),
               ),
             ),
-            actions: [
-              if (!isOwner)
-                Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: IconButton.filled(
-                    tooltip: 'Opsi lainnya',
-                    style: IconButton.styleFrom(
-                      backgroundColor: cs.surfaceContainerLowest,
-                      foregroundColor: cs.onSurface,
-                    ),
-                    onPressed: () => _confirmReport(context),
-                    icon: const Icon(Icons.more_horiz_rounded),
-                  ),
-                ),
-            ],
             flexibleSpace: FlexibleSpaceBar(
               background: Stack(
                 fit: StackFit.expand,
@@ -494,6 +479,12 @@ class _ReportDialogState extends State<_ReportDialog> {
   String? _reason;
   final _description = TextEditingController();
 
+  bool get _needsDescription => _reason == 'Lainnya';
+
+  bool get _canSubmit =>
+      _reason != null &&
+      (!_needsDescription || _description.text.trim().isNotEmpty);
+
   @override
   void dispose() {
     _description.dispose();
@@ -528,10 +519,17 @@ class _ReportDialogState extends State<_ReportDialog> {
             const SizedBox(height: 12),
             TextField(
               controller: _description,
+              onChanged: (_) => setState(() {}),
               maxLines: 3,
               maxLength: 500,
-              decoration: const InputDecoration(
-                labelText: 'Keterangan (opsional)',
+              decoration: InputDecoration(
+                labelText: _needsDescription
+                    ? 'Keterangan (wajib diisi)'
+                    : 'Keterangan (opsional)',
+                errorText:
+                    _needsDescription && _description.text.trim().isEmpty
+                    ? 'Jelaskan alasan laporan'
+                    : null,
               ),
             ),
           ],
@@ -543,7 +541,7 @@ class _ReportDialogState extends State<_ReportDialog> {
           child: const Text('Batal'),
         ),
         FilledButton(
-          onPressed: _reason == null
+          onPressed: !_canSubmit
               ? null
               : () => Navigator.pop(
                     context,
