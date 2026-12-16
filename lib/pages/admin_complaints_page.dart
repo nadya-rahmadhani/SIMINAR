@@ -194,7 +194,7 @@ class _TicketTileState extends State<_TicketTile> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: AdminColors.blue,
+                      color: AdminColors.muted,
                       fontSize: 10,
                     ),
                   ),
@@ -245,7 +245,7 @@ class _TicketTileState extends State<_TicketTile> {
               Text(
                 t.description.isEmpty ? '-' : t.description,
                 style: const TextStyle(
-                  color: AdminColors.blue,
+                  color: AdminColors.muted,
                   fontSize: 11,
                   height: 1.45,
                 ),

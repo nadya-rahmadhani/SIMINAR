@@ -194,7 +194,7 @@ class _AdminModerationPageState extends State<AdminModerationPage> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: AdminColors.blue,
+                        color: AdminColors.muted,
                         fontSize: 10.5,
                       ),
                     ),
@@ -221,6 +221,8 @@ class _AdminModerationPageState extends State<AdminModerationPage> {
                             child: FilledButton(
                               onPressed: () => _delete(item),
                               style: FilledButton.styleFrom(
+                                backgroundColor: const Color(0xFFFDEBEC),
+                                foregroundColor: AdminColors.danger,
                                 minimumSize: const Size.fromHeight(34),
                               ),
                               child: const Text('Delete'),

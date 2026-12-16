@@ -10,7 +10,7 @@ class AdminShell extends StatefulWidget {
   final Future<void> Function() onLogout;
   final int initialIndex;
 
-  const AdminShell({super.key, required this.onLogout, this.initialIndex = 1});
+  const AdminShell({super.key, required this.onLogout, this.initialIndex = 0});
 
   @override
   State<AdminShell> createState() => _AdminShellState();
@@ -20,35 +20,37 @@ class _AdminShellState extends State<AdminShell> {
   late int _index = widget.initialIndex;
 
   static const _tabs = [
-    (Icons.person_outline_rounded, Icons.person_rounded, 'Profil'),
-    (Icons.verified_user_outlined, Icons.verified_user, 'Moderasi'),
-    (Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, 'Pengaduan'),
-    (
-      Icons.notifications_none_rounded,
-      Icons.notifications_rounded,
-      'Notifikasi',
-    ),
-  ];
+  (Icons.notifications_none_rounded,
+   Icons.notifications_rounded, 'Notifikasi'),
+  (Icons.verified_user_outlined,
+   Icons.verified_user, 'Moderasi'),
+  (Icons.chat_bubble_outline_rounded,
+   Icons.chat_bubble_rounded, 'Pengaduan'),
+  (Icons.person_outline_rounded,
+   Icons.person_rounded, 'Profil'),
+];
 
   void _select(int i) => setState(() => _index = i);
 
   Widget _page() {
-    switch (_index) {
-      case 0:
-        return AdminProfilePage(onLogout: widget.onLogout);
-      case 2:
-        return const AdminComplaintsPage();
-      case 3:
-        return AdminNotificationsPage(onNavigate: _select);
-      default:
-        return const AdminModerationPage();
+  switch (_index) {
+    case 0:
+      return AdminNotificationsPage(onNavigate: _select);
+    case 1:
+      return const AdminModerationPage();
+    case 2:
+      return const AdminComplaintsPage();
+    case 3:
+      return AdminProfilePage(onLogout: widget.onLogout);
+    default:
+      return AdminNotificationsPage(onNavigate: _select);
     }
   }
 
   Widget _navItem(int i) {
     final (icon, activeIcon, label) = _tabs[i];
     final selected = _index == i;
-    final color = selected ? AdminColors.navy : const Color(0xFF7A879B);
+    final color = selected ? AdminColors.navy : AdminColors.muted;
     return Expanded(
       child: Semantics(
         selected: selected,
@@ -77,7 +79,7 @@ class _AdminShellState extends State<AdminShell> {
                   style: TextStyle(
                     color: color,
                     fontSize: 11,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                   ),
                 ),
               ],

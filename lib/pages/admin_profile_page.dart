@@ -134,13 +134,13 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
                 builder: (context, snap) => Text(
                   snap.data ?? ' ',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: AdminColors.navy, fontSize: 18),
+                  style: const TextStyle(color: AdminColors.navy, fontSize: 20, fontWeight: FontWeight.w600,),
                 ),
               ),
               const SizedBox(height: 6),
               Text(
                 email,
-                style: const TextStyle(color: AdminColors.blue, fontSize: 12),
+                style: const TextStyle(color: AdminColors.muted, fontSize: 13),
               ),
               const SizedBox(height: 12),
               Container(

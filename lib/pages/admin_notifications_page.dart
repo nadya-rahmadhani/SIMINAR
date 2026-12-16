@@ -131,7 +131,7 @@ class _AdminNotificationsPageState extends State<AdminNotificationsPage> {
                     Text(
                       adminShortDate(n.createdAt),
                       style: const TextStyle(
-                        color: AdminColors.blue,
+                        color: AdminColors.muted,
                         fontSize: 10,
                       ),
                     ),

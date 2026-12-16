@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 
 abstract final class AdminColors {
-  static const navy = Color(0xFF1B2B4B);
-  static const blue = Color(0xFF2F6FDB);
-  static const background = Color(0xFFF3F6FC);
+  static const navy = Color(0xFF162B49);
+  static const blue = Color(0xFF2563EB);
+  static const background = Color(0xFFF4F7FB);
   static const surface = Colors.white;
   static const muted = Color(0xFF64748B);
   static const outline = Color(0xFFD6E2F5);
   static const divider = Color(0xFFE6ECF5);
   static const avatar = Color(0xFFE8EDF5);
-  static const danger = Color(0xFFD03A4B);
+  static const danger = Color(0xFFDC3545);
 }
 
 ThemeData adminTheme(ThemeData base) {
@@ -176,13 +176,13 @@ class AdminPageTitle extends StatelessWidget {
                   style: const TextStyle(
                     color: AdminColors.navy,
                     fontSize: 22,
-                    fontWeight: FontWeight.w400,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   subtitle,
-                  style: const TextStyle(color: AdminColors.blue, fontSize: 12),
+                  style: const TextStyle(color: AdminColors.muted, fontSize: 12),
                 ),
               ],
             ),
