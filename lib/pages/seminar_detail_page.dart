@@ -122,7 +122,7 @@ class SeminarDetailPage extends StatelessWidget {
                     ),
                     const SizedBox(height: 16),
                   ],
-                  _OrganizerCard(seminar: seminar, isOwner: isOwner),
+                  _OrganizerCard(seminar: seminar),
                   const SizedBox(height: 16),
                   _InfoGrid(seminar: seminar),
                   if (seminar.about.isNotEmpty) ...[
@@ -557,9 +557,8 @@ class _ReportDialogState extends State<_ReportDialog> {
 class _OrganizerCard extends StatelessWidget {
   final Seminar seminar;
 
-  final bool isOwner;
 
-  const _OrganizerCard({required this.seminar, required this.isOwner});
+  const _OrganizerCard({required this.seminar});
 
   @override
   Widget build(BuildContext context) {
@@ -608,18 +607,6 @@ class _OrganizerCard extends StatelessWidget {
                 ],
               ),
             ),
-            if (!isOwner)
-              FilledButton.tonal(
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(64, 48),
-                ),
-                onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Fitur ikuti penyelenggara segera hadir.'),
-                  ),
-                ),
-                child: const Text('Ikuti'),
-              ),
           ],
         ),
       ),

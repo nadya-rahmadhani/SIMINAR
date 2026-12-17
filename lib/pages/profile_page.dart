@@ -10,6 +10,7 @@ import 'admin_activity_page.dart';
 import 'admin_notification_settings_page.dart';
 import 'admin_app_info_page.dart';
 import 'notification_page.dart';
+import '../services/notification_service.dart';
 import 'help_center_page.dart';
 
 const _navy = Color(0xFF0B1F3A);
@@ -39,6 +40,7 @@ class _ProfilePageState extends State<ProfilePage> {
         builder: (_) => const NotificationPage(),
       ),
     );
+    NotificationService.refreshUnreadCount();
   }
 
   void _message(String title, String message) {
@@ -439,7 +441,27 @@ Future<void> _account(ProfileData profile) async {
       child: Icon(icon, color: _blue, size: 21),
     ),
     title: Text(title, style: const TextStyle(color: _navy, fontSize: 13, fontWeight: FontWeight.w600)),
-    trailing: const Icon(Icons.chevron_right, color: Color(0xFFA0AEC0), size: 19),
+    trailing: title == 'Notifikasi'
+        ? ValueListenableBuilder<int>(
+            valueListenable: NotificationService.unreadCount,
+            builder: (context, count, _) => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (count > 0)
+                  Container(
+                    width: 9,
+                    height: 9,
+                    margin: const EdgeInsets.only(right: 8),
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFEF4444),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                const Icon(Icons.chevron_right, color: Color(0xFFA0AEC0), size: 19),
+              ],
+            ),
+          )
+        : const Icon(Icons.chevron_right, color: Color(0xFFA0AEC0), size: 19),
   );
 }
 

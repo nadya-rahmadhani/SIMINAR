@@ -1,4 +1,4 @@
-import '../notification_page.dart';
+import '../../widgets/notification_bell.dart';
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -286,9 +286,8 @@ debugPrint('CERTIFICATE MAP: $certificateMap');
           color: darkNavy,
         ),
         actions: [
-          IconButton(
-            onPressed: () => Navigator.push<void>(context, MaterialPageRoute<void>(builder: (_) => const NotificationPage())),
-            icon: const Icon(Icons.notifications_none),
+          const NotificationBellButton(
+            icon: Icons.notifications_none,
             color: darkNavy,
           ),
         ],

@@ -7,7 +7,7 @@ class SeminarService {
   final SupabaseClient _client = Supabase.instance.client;
 
   static const String _columns =
-      '*, categories(category_name), organizer_profiles(organization_name, user_id)';
+      '*, categories(category_name), organizer_profiles(organization_name, user_id, users(full_name))';
 
 
   Future<List<Seminar>> fetchActive() async {

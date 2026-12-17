@@ -170,7 +170,11 @@ class PaymentPage extends StatelessWidget {
                   ),
                 ),
                 FilledButton.tonal(
-                  style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(64, 48),
+                    backgroundColor: cs.secondary,
+                    foregroundColor: cs.onSecondary,
+                  ),
                   onPressed: () async {
                     await Clipboard.setData(const ClipboardData(text: _accountNumber));
                     if (!context.mounted) return;
