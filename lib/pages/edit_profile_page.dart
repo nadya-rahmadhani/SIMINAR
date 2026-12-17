@@ -23,6 +23,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
   late final TextEditingController _usernameController;
   late final TextEditingController _phoneController;
 
+  final _nameFocusNode = FocusNode();
+  final _usernameFocusNode = FocusNode();
+  final _phoneFocusNode = FocusNode();
+
   bool _loading = false;
 
   static const _navy = Color(0xFF0B1F3A);
@@ -30,6 +34,24 @@ class _EditProfilePageState extends State<EditProfilePage> {
   static const _bg = Color(0xFFF5F7FA);
   static const _muted = Color(0xFF64748B);
   static const _black = Color(0xFF111827);
+
+    void _clearOnFocus(
+    FocusNode focusNode,
+    TextEditingController controller,
+    String originalValue,
+  ) {
+    focusNode.addListener(() {
+      if (focusNode.hasFocus) {
+        if (controller.text == originalValue) {
+          controller.clear();
+        }
+      } else {
+        if (controller.text.trim().isEmpty) {
+          controller.text = originalValue;
+        }
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -47,22 +69,37 @@ class _EditProfilePageState extends State<EditProfilePage> {
       text: widget.profile.phone,
     );
 
-    _nameController.addListener(_onChanged);
-    _usernameController.addListener(_onChanged);
-    _phoneController.addListener(_onChanged);
+   _clearOnFocus(
+  _nameFocusNode,
+  _nameController,
+  widget.profile.name,
+);
+
+  _clearOnFocus(
+    _usernameFocusNode,
+    _usernameController,
+    widget.profile.username,
+  );
+
+  _clearOnFocus(
+    _phoneFocusNode,
+    _phoneController,
+    widget.profile.phone,
+  );
   }
 
-  void _onChanged() {
-    if (mounted) setState(() {});
-  }
+ @override
+void dispose() {
+  _nameFocusNode.dispose();
+  _usernameFocusNode.dispose();
+  _phoneFocusNode.dispose();
 
-  @override
-  void dispose() {
-    _nameController.dispose();
-    _usernameController.dispose();
-    _phoneController.dispose();
-    super.dispose();
-  }
+  _nameController.dispose();
+  _usernameController.dispose();
+  _phoneController.dispose();
+
+  super.dispose();
+}
 
   bool _changed(TextEditingController controller, String original) {
     return controller.text.trim() != original.trim();
@@ -286,6 +323,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   // NAMA LENGKAP
                   TextFormField(
                     controller: _nameController,
+                    focusNode: _nameFocusNode,
                     enabled: !_loading,
                     style: _fieldStyle(
                       _changed(_nameController, widget.profile.name),
@@ -311,6 +349,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   // USERNAME
                   TextFormField(
                     controller: _usernameController,
+                    focusNode: _usernameFocusNode,
                     enabled: !_loading,
                     textCapitalization: TextCapitalization.none,
                     autocorrect: false,
@@ -370,6 +409,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   // NOMOR TELEPON
                   TextFormField(
                     controller: _phoneController,
+                    focusNode: _phoneFocusNode,
                     enabled: !_loading,
                     keyboardType: TextInputType.phone,
                     style: _fieldStyle(
