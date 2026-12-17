@@ -76,9 +76,12 @@ class Seminar {
         DateTime.tryParse(_str(json['registration_deadline']))?.toLocal();
     final price = _toInt(json['price']);
 
-    final organizer = _str(organizerObj?['organization_name']).isEmpty
-        ? 'Penyelenggara'
-        : _str(organizerObj?['organization_name']);
+    final organizerUser = organizerObj?['users'] as Map<String, dynamic>?;
+    final orgName = _str(organizerObj?['organization_name']).trim();
+    final ownerName = _str(organizerUser?['full_name']).trim();
+    final organizer = orgName.isNotEmpty
+        ? orgName
+        : (ownerName.isNotEmpty ? ownerName : 'Penyelenggara');
     final initials = organizer
         .trim()
         .split(RegExp(r'\s+'))

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../services/organizer_seminar_service.dart';
 import '../../services/organizer_dashboard_service.dart';
-import '../notification_page.dart';
+import '../../widgets/notification_bell.dart';
 import 'buat_seminar_page.dart';
 import 'peserta_page.dart';
 import 'verifikasi_pembayaran_page.dart';
@@ -781,14 +781,9 @@ void _openReviews() {
                     color: colors.onPrimary.withValues(alpha: 0.12),
                     shape: BoxShape.circle,
                   ),
-                  child: IconButton(
-                    tooltip: 'Notifikasi',
-                    onPressed: () => Navigator.push<void>(context, MaterialPageRoute<void>(builder: (_) => const NotificationPage())),
-                    icon: Icon(
-                      Icons.notifications_none_rounded,
-                      color: colors.onPrimary,
-                      size: 22,
-                    ),
+                  child: NotificationBellButton(
+                    color: colors.onPrimary,
+                    size: 22,
                   ),
                 ),
               ],

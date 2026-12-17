@@ -7,7 +7,8 @@ import 'auth_page.dart';
 import 'explore_page.dart';
 import 'profile_page.dart';
 import 'kelola_seminar/kelolaseminar_homepage.dart';
-import 'notification_page.dart';
+import '../widgets/notification_bell.dart';
+import '../services/notification_service.dart';
 import 'aktivitas_saya/activity_page.dart' hide primaryBlue;
 import 'admin_moderation_page.dart';
 import 'admin_dashboard_page.dart';
@@ -96,6 +97,7 @@ class _UserDashboardState extends State<_UserDashboard> {
     if (!mounted) return;
     setState(() {
       _dashboardData = data;
+      NotificationService.unreadCount.value = data.unreadNotificationCount;
       _seminars = data.recommendedSeminars;
       _isInitialLoading = false;
     });
@@ -487,43 +489,10 @@ class _UserDashboardState extends State<_UserDashboard> {
               ),
             ],
           ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              IconButton(
-                padding: EdgeInsets.zero,
-                icon: const Icon(
-                  Icons.notifications_none_rounded,
-                  color: Color(0xFF1E293B),
-                  size: 22,
-                ),
-                onPressed: () async {
-                  await Navigator.push<void>(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const NotificationPage(),
-                    ),
-                  );
-                  if (mounted) {
-                    _loadFullDashboard();
-                  }
-                },
-              ),
-              if (data.unreadNotificationCount > 0)
-                Positioned(
-                  top: 10,
-                  right: 11,
-                  child: Container(
-                    width: 7.5,
-                    height: 7.5,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEF4444),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 1.2),
-                    ),
-                  ),
-                ),
-            ],
+          child: const NotificationBellButton(
+            color: Color(0xFF1E293B),
+            size: 22,
+            padding: EdgeInsets.zero,
           ),
         ),
         const SizedBox(width: 10),

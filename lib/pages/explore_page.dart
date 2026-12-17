@@ -1,4 +1,4 @@
-import 'notification_page.dart';
+import '../widgets/notification_bell.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -62,11 +62,7 @@ class _ExplorePageState extends State<ExplorePage> {
       appBar: AppBar(
         title: const Text('Jelajahi Seminar'),
         actions: [
-          IconButton(
-            tooltip: 'Notifikasi',
-            onPressed: () => Navigator.push<void>(context, MaterialPageRoute<void>(builder: (_) => const NotificationPage())),
-            icon: const Icon(Icons.notifications_none_rounded),
-          ),
+          const NotificationBellButton(),
         ],
       ),
       body: RefreshIndicator(
