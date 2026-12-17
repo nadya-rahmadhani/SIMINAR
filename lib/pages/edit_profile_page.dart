@@ -66,14 +66,18 @@ class _EditProfilePageState extends State<EditProfilePage> {
     );
 
     _phoneController = TextEditingController(
-      text: widget.profile.phone,
-    );
-
-   _clearOnFocus(
-  _nameFocusNode,
-  _nameController,
-  widget.profile.name,
+  text: widget.profile.phone,
 );
+
+  _nameController.addListener(_onChanged);
+  _usernameController.addListener(_onChanged);
+  _phoneController.addListener(_onChanged);
+
+  _clearOnFocus(
+    _nameFocusNode,
+    _nameController,
+    widget.profile.name,
+  );
 
   _clearOnFocus(
     _usernameFocusNode,
@@ -87,6 +91,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
     widget.profile.phone,
   );
   }
+
+void _onChanged() {
+  if (mounted) setState(() {});
+}
 
  @override
 void dispose() {
@@ -102,7 +110,9 @@ void dispose() {
 }
 
   bool _changed(TextEditingController controller, String original) {
-    return controller.text.trim() != original.trim();
+  final value = controller.text.trim();
+
+    return value.isNotEmpty && value != original.trim();
   }
 
   bool get _hasChanges =>
@@ -189,11 +199,25 @@ void dispose() {
   }
 
   Future<void> _saveProfile() async {
-    if (_loading || !_hasChanges) return;
+  if (_loading || !_hasChanges) return;
 
-    if (!_formKey.currentState!.validate()) return;
+  FocusScope.of(context).unfocus();
 
-    setState(() => _loading = true);
+  if (_nameController.text.trim().isEmpty) {
+    _nameController.text = widget.profile.name;
+  }
+
+  if (_usernameController.text.trim().isEmpty) {
+    _usernameController.text = widget.profile.username;
+  }
+
+  if (_phoneController.text.trim().isEmpty) {
+    _phoneController.text = widget.profile.phone;
+  }
+
+  if (!_formKey.currentState!.validate()) return;
+
+  setState(() => _loading = true);
 
     try {
       await ProfileService.updateProfile(
