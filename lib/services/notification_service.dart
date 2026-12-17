@@ -1,4 +1,5 @@
 
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AppNotification {
@@ -39,6 +40,19 @@ class AppNotification {
 
 class NotificationService {
   final SupabaseClient _client = Supabase.instance.client;
+
+  /// Jumlah notifikasi belum dibaca yang dipakai bersama oleh semua halaman,
+  /// sehingga badge merah selalu seragam di setiap tab/halaman.
+  static final ValueNotifier<int> unreadCount = ValueNotifier<int>(0);
+
+  /// Ambil ulang jumlah notifikasi belum dibaca lalu perbarui semua badge.
+  static Future<void> refreshUnreadCount() async {
+    try {
+      unreadCount.value = await NotificationService().getUnreadCount();
+    } catch (_) {
+      // Abaikan: badge tetap menampilkan nilai terakhir.
+    }
+  }
 
   String get _userId {
     final user = _client.auth.currentUser;
@@ -81,11 +95,11 @@ class NotificationService {
   Future<int> getUnreadCount() async {
     final response = await _client
         .from('notifications')
-        .select('notification_id')
-        .eq('user_id', _userId)
-        .eq('is_read', false);
+        .select('notification_id, is_read')
+        .eq('user_id', _userId);
 
-    return response.length;
+    // Sama seperti homepage: yang bukan true (false/null) dianggap belum dibaca.
+    return response.where((e) => e['is_read'] != true).length;
   }
 
   // Menandai satu notifikasi sebagai sudah dibaca.
@@ -95,14 +109,16 @@ class NotificationService {
         .update({'is_read': true})
         .eq('notification_id', notificationId)
         .eq('user_id', _userId);
+    await refreshUnreadCount();
   }
 
-  // Menandai seluruh notifikasi sebagai sudah dibaca.
+
   Future<void> markAllAsRead() async {
     await _client
         .from('notifications')
         .update({'is_read': true})
         .eq('user_id', _userId)
-        .eq('is_read', false);
+        .or('is_read.is.null,is_read.eq.false');
+    await refreshUnreadCount();
   }
 }
